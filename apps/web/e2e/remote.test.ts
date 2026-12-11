@@ -208,7 +208,8 @@ describe.skipIf(!hasPhp)("PWA du gérant à distance (e2e)", () => {
     await page.getByLabel("Nom de l'article").fill("Wrap piquant");
     await page.getByLabel("Prix").fill("2500");
     await page.getByRole("button", { name: "+ Ingrédient" }).click();
-    await page.getByLabel("Ingrédient", { exact: true }).selectOption({ label: "Sauce piquante" });
+    await page.getByLabel("Ingrédient", { exact: true }).fill("sauce piq");
+    await page.getByRole("option", { name: "Sauce piquante", exact: true }).click();
     await page.getByLabel("Quantité par portion").fill("30");
     await page.getByRole("button", { name: "Créer l'article" }).click();
     await page.getByRole("dialog").waitFor({ state: "detached", timeout: 10_000 }).catch(async (e) => { throw new Error(e.message + (await page.locator("body").innerText())); });
@@ -220,7 +221,8 @@ describe.skipIf(!hasPhp)("PWA du gérant à distance (e2e)", () => {
     await page.getByRole("button", { name: `Actions pour ${burger.name}`, exact: true }).first().click();
     await page.getByRole("button", { name: `Modifier ${burger.name}`, exact: true }).click();
     await page.getByRole("button", { name: "+ Ingrédient" }).click();
-    await page.getByLabel("Ingrédient", { exact: true }).last().selectOption({ label: "Sauce piquante" });
+    await page.getByLabel("Ingrédient", { exact: true }).last().fill("sauce piq");
+    await page.getByRole("option", { name: "Sauce piquante", exact: true }).click();
     await page.getByLabel("Quantité par portion").last().fill("15");
     await page.getByRole("button", { name: "Enregistrer", exact: true }).click();
     await page.getByRole("dialog").waitFor({ state: "detached", timeout: 10_000 }).catch(async (e) => { throw new Error(e.message + (await page.locator("body").innerText()).slice(-1500)); });

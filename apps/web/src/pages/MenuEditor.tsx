@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CatalogItem, Category, ItemStatus, ItemType, ModifierGroup, Recipe, RecipeLine } from "@fastfood/core";
 import { api } from "../api";
 import { useApp } from "../App";
-import { Btn, ErrorBanner, Modal, Req, ReqNote, errMsg, fcfa } from "../ui";
+import { Btn, ErrorBanner, ItemPicker, Modal, Req, ReqNote, errMsg, fcfa } from "../ui";
 import { GROUPS, SIZES, SUPPLEMENTS, guessKind, norm } from "./menuSuggestions";
 
 interface Full {
@@ -329,14 +329,7 @@ function RecipeEditor({ lines, onChange, stock }: { lines: RecipeLine[]; onChang
         const unit = stock.find((s) => s.id === l.stockItemId)?.baseUnit ?? "";
         return (
           <div key={i} className="flex flex-wrap items-center gap-2" data-testid="recipe-line">
-            <select aria-label="Ingrédient" className="min-w-44 flex-1 rounded-lg border bg-white p-2" value={l.stockItemId ?? ""} onChange={(e) => set(i, { stockItemId: e.target.value })}>
-              <option value="">Choisir un ingrédient…</option>
-              {stock.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+            <ItemPicker label="Ingrédient" placeholder="Choisir un ingrédient…" wrapClassName="min-w-44 flex-1" className="w-full rounded-lg border bg-white p-2" items={stock.map((s) => ({ id: s.id, name: s.name }))} value={l.stockItemId ?? ""} onChange={(id) => set(i, { stockItemId: id })} />
             <input aria-label="Quantité par portion" type="number" min={1} className="w-24 rounded-lg border bg-white p-2" value={l.qty || ""} onChange={(e) => set(i, { qty: Math.max(0, Math.floor(Number(e.target.value))) })} />
             <span className="w-8 text-sm text-stone-500">{unit}</span>
             <label className="flex items-center gap-1 text-xs" title="Si cet ingrédient manque, l'article devient indisponible">
@@ -559,14 +552,7 @@ function ItemEditor({ full, item, onClose, onSaved, onArchive }: { full: Full; i
 
         {type === "resold" && (
           <Section title="Stock" hint="Produit revendu tel quel (canette, bouteille…) : chaque vente retire 1 unité de cet article de stock.">
-            <select aria-label="Article de stock" className={input} value={stockItemId} onChange={(e) => setStockItemId(e.target.value)}>
-              <option value="">— Aucun (pas de suivi de stock) —</option>
-              {full.stockItems.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+            <ItemPicker label="Article de stock" emptyLabel="— Aucun (pas de suivi de stock) —" className={input} items={full.stockItems.map((s) => ({ id: s.id, name: s.name }))} value={stockItemId} onChange={setStockItemId} />
           </Section>
         )}
 

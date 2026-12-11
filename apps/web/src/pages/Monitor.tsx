@@ -560,14 +560,7 @@ export function MovementsPanel({ initialItem = "" }: { initialItem?: string } = 
             </option>
           ))}
         </select>
-        <select aria-label="Article" className={FIELD} value={item} onChange={(e) => setItem(e.target.value)}>
-          <option value="">Tous les articles</option>
-          {(items.data?.items ?? []).map((i) => (
-            <option key={i.id} value={i.id}>
-              {i.name}
-            </option>
-          ))}
-        </select>
+        <ItemPicker label="Article" emptyLabel="Tous les articles" items={(items.data?.items ?? []).map((i) => ({ id: i.id, name: i.name }))} value={item} onChange={setItem} />
         <DateField label="Jour" placeholder="Tous les jours" value={day} onChange={setDay} className="!mt-0" />
       </div>
       <div className="mb-2 flex items-center gap-3 text-sm text-stone-500" data-testid="movements-count">
@@ -766,14 +759,7 @@ function PurchaseDialog({ onClose, onDone }: { onClose: () => void; onDone: () =
       }
     >
       <div className="grid gap-2 sm:grid-cols-2">
-        <select aria-label="Fournisseur" className={FIELD} value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
-          <option value="">Fournisseur (facultatif)</option>
-          {sup.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
+        <ItemPicker label="Fournisseur" emptyLabel="Fournisseur (facultatif)" items={sup.map((x) => ({ id: x.id, name: x.name }))} value={supplierId} onChange={setSupplierId} />
         <input aria-label="Bon de livraison" className={FIELD} placeholder="N° de bon de livraison" value={deliveryNote} onChange={(e) => setDeliveryNote(e.target.value)} />
       </div>
       <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Paiement">

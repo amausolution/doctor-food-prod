@@ -511,17 +511,18 @@ const fold = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
  * Choix d'un article dans une longue liste : UN seul champ. On clique ou on tape quelques lettres (sans accents ni majuscules) :
  * la liste filtrée s'ouvre dessous ; ↑/↓ puis Entrée, ou un clic, choisissent. S'il ne reste qu'un article, il est choisi tout seul.
  */
-export function ItemPicker({ items, value, onChange, label, placeholder = "Choisir un article…", className = FIELD }: { items: { id: string; name: string; hint?: string }[]; value: string; onChange: (id: string) => void; label: string; searchLabel?: string; placeholder?: string | null; className?: string }) {
+export function ItemPicker({ items, value, onChange, label, placeholder = "Choisir un article…", className = FIELD, emptyLabel, wrapClassName = "w-full" }: { items: { id: string; name: string; hint?: string }[]; value: string; onChange: (id: string) => void; label: string; searchLabel?: string; placeholder?: string | null; className?: string; /** choix « aucun » en tête de liste (champ facultatif ou filtre « tous ») */ emptyLabel?: string; wrapClassName?: string }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
   const listId = useId();
   const needle = fold(q.trim());
-  const shown = needle ? items.filter((i) => fold(i.name).includes(needle)) : items;
+  const found = needle ? items.filter((i) => fold(i.name).includes(needle)) : items;
+  const shown = emptyLabel !== undefined && !needle ? [{ id: "", name: emptyLabel }, ...found] : found;
   const cur = items.find((i) => i.id === value);
   const text = (i: { name: string; hint?: string }) => `${i.name}${i.hint ? ` (${i.hint})` : ""}`;
   // la liste des articles peut arriver après la saisie : on choisit aussi l'unique article trouvé à ce moment-là
-  const only = needle && shown.length === 1 ? shown[0]!.id : null;
+  const only = needle && found.length === 1 ? found[0]!.id : null;
   useEffect(() => {
     if (only && only !== value) onChange(only);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -532,7 +533,7 @@ export function ItemPicker({ items, value, onChange, label, placeholder = "Chois
     setOpen(false);
   };
   return (
-    <div className="relative w-full">
+    <div className={`relative ${wrapClassName}`}>
       <input
         role="combobox"
         aria-label={label}
@@ -541,7 +542,7 @@ export function ItemPicker({ items, value, onChange, label, placeholder = "Chois
         aria-autocomplete="list"
         data-value={value}
         autoComplete="off"
-        placeholder={cur ? text(cur) : (placeholder ?? "Rechercher un article…")}
+        placeholder={cur ? text(cur) : (emptyLabel ?? placeholder ?? "Rechercher…")}
         className={`${className} pr-9`}
         value={open ? q : cur ? text(cur) : ""}
         onFocus={() => (setOpen(true), setQ(""), setHi(0))}
@@ -565,12 +566,12 @@ export function ItemPicker({ items, value, onChange, label, placeholder = "Chois
               onMouseDown={(e) => e.preventDefault()}
               onMouseEnter={() => setHi(n)}
               onClick={() => choose(i.id)}
-              className={`cursor-pointer px-3 py-2.5 text-[15px] ${n === hi ? "bg-stone-100" : ""} ${i.id === value ? "font-semibold" : ""}`}
+              className={`cursor-pointer px-3 py-2.5 text-[15px] ${n === hi ? "bg-stone-100" : ""} ${i.id === value ? "font-semibold" : ""} ${i.id === "" ? "text-stone-500" : ""}`}
             >
               {text(i)}
             </li>
           ))}
-          {shown.length === 0 && <li className="px-3 py-2.5 text-sm text-amber-700">Aucun article ne correspond à « {q.trim()} ».</li>}
+          {shown.length === 0 && <li className="px-3 py-2.5 text-sm text-amber-700">Aucun résultat pour « {q.trim()} ».</li>}
         </ul>
       )}
     </div>

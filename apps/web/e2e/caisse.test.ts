@@ -449,7 +449,8 @@ describe("édition du menu par le manager", () => {
     await mgr.getByLabel("Catégorie", { exact: true }).selectOption({ label: "Burgers" });
     await mgr.getByLabel("Prix", { exact: true }).fill("2500");
     await mgr.getByRole("button", { name: "+ Ingrédient" }).click();
-    await mgr.getByLabel("Ingrédient", { exact: true }).selectOption({ label: "Pain burger" });
+    await mgr.getByLabel("Ingrédient", { exact: true }).fill("pain burger");
+    await mgr.getByRole("option", { name: "Pain burger", exact: true }).click();
     await mgr.getByLabel("Quantité par portion").fill("1");
     await shot(mgr, "15b-editeur-article");
     await mgr.getByRole("button", { name: "Créer l'article" }).click();
