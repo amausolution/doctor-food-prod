@@ -479,6 +479,7 @@ export function PrinterDialog({ onClose }: { onClose: () => void }) {
                   <select aria-label="Table de caractères" className="mt-1 w-full rounded-lg border p-2" value={codePage} onChange={(e) => setCodePage(e.target.value)}>
                     <option value="19">Standard (CP858)</option>
                     <option value="2">Variante (CP850)</option>
+                    <option value="16">Variante (Windows-1252)</option>
                     <option value="0">Variante (CP437)</option>
                     <option value="ascii">Sans accents</option>
                   </select>

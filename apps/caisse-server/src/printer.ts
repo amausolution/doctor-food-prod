@@ -211,7 +211,7 @@ export class ConfiguredPrinter implements Printer {
 }
 
 /** Ticket d'essai : montre les accents, les montants et la coupe. */
-export function testTicket(width: number, name: string, o: { codePage?: 0 | 2 | 19 | "ascii"; drawerPin?: 0 | 1; openDrawer?: boolean; style?: "classic" | "brand" | "compact" | "call" | "frame"; logo?: Uint8Array } = {}): Uint8Array {
+export function testTicket(width: number, name: string, o: { codePage?: 0 | 2 | 16 | 19 | "ascii"; drawerPin?: 0 | 1; openDrawer?: boolean; style?: "classic" | "brand" | "compact" | "call" | "frame"; logo?: Uint8Array } = {}): Uint8Array {
   const line = "-".repeat(width);
   const table = o.codePage === "ascii" ? "sans accents" : `table ${o.codePage ?? 19}`;
   return escposReceipt([line, "TEST D'IMPRESSION", line, "Imprimante : " + name.slice(0, Math.max(1, width - 14)), "Reglage : " + table, "Accents : é è à ç ô ü É", "Montant : 12 500 FCFA", line, "Accents illisibles ? Changez", "la table de caracteres.", "Tiroir muet ? Changez la broche."], { ...(o.codePage !== undefined ? { codePage: o.codePage } : {}), ...(o.drawerPin !== undefined ? { drawerPin: o.drawerPin } : {}), ...(o.openDrawer ? { openDrawer: true } : {}), ...(o.style ? { style: o.style } : {}), ...(o.logo ? { logo: o.logo } : {}) });

@@ -22,7 +22,7 @@ export interface Settings {
   /** Répartition du fond de caisse habituel (coupure → nombre) ; sert au bouton « Reprendre le fond habituel ». */
   usualOpening: Record<string, number>;
   /** Imprimante thermique (nom Windows) ; le tiroir-caisse est branché sur l'imprimante. */
-  printer: { name: string; codePage: 0 | 2 | 19 | "ascii"; drawerPin: 0 | 1; /** Modèle de ticket : classique, avec logo (« brand ») ou compact. */ style: "classic" | "brand" | "compact" | "call" | "frame"; /** Espace entre le logo et le texte, en points d'impression (0 à 40). */ logoGap: number; /** Taille du logo, en % de la largeur du papier (30 à 100). */ logoSize: number };
+  printer: { name: string; codePage: 0 | 2 | 16 | 19 | "ascii"; drawerPin: 0 | 1; /** Modèle de ticket : classique, avec logo (« brand ») ou compact. */ style: "classic" | "brand" | "compact" | "call" | "frame"; /** Espace entre le logo et le texte, en points d'impression (0 à 40). */ logoGap: number; /** Taille du logo, en % de la largeur du papier (30 à 100). */ logoSize: number };
   /** `idleMinutes` : verrouillage du poste caisse ; `pwaIdleDays` : durée d'une connexion de la PWA (le gérant reste connecté sur son téléphone). */
   operators: { pinMaxAttempts: number; pinLockSeconds: number; idleMinutes: number; pwaIdleDays: number };
 }
@@ -95,7 +95,7 @@ function validate(s: Settings): void {
   if (!Number.isInteger(s.discountApprovalPercent) || s.discountApprovalPercent < 0 || s.discountApprovalPercent > 100) throw new SettingsError("Seuil de remise invalide (0 à 100 %)");
   if (!Number.isInteger(s.varianceThreshold) || s.varianceThreshold < 0) throw new SettingsError("Seuil d'écart invalide");
   for (const [d, n] of Object.entries(s.usualOpening)) if (!Number.isInteger(Number(d)) || Number(d) <= 0 || !Number.isInteger(n) || n < 0) throw new SettingsError("Fond habituel invalide");
-  if (![0, 2, 19, "ascii"].includes(s.printer.codePage)) throw new SettingsError("Table de caractères inconnue");
+  if (![0, 2, 16, 19, "ascii"].includes(s.printer.codePage)) throw new SettingsError("Table de caractères inconnue");
   if (!["classic", "brand", "compact", "call", "frame"].includes(s.printer.style)) throw new SettingsError("Modèle de ticket inconnu");
   if (!Number.isInteger(s.printer.logoGap) || s.printer.logoGap < 0 || s.printer.logoGap > 40) throw new SettingsError("Espace sous le logo : 0 à 40 points");
   if (!Number.isInteger(s.printer.logoSize) || s.printer.logoSize < 30 || s.printer.logoSize > 100) throw new SettingsError("Taille du logo : 30 à 100 %");

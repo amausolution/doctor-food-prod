@@ -629,7 +629,7 @@ describe("imprimante du poste", () => {
     expect((await call("POST", "/api/printer/test", { session: c, body: { drawer: true } })).json.ok).toBe(true);
     expect(printed.length).toBe(before + 1);
     const hex = Buffer.from(printed.at(-1)!).toString("hex");
-    expect(hex.startsWith("1b401b7402")).toBe(true); // table CP850 choisie
+    expect(hex.startsWith("1b401c2e1b52001b7402")).toBe(true); // table CP850 choisie
     expect(hex).toContain("1b700119fa"); // impulsion tiroir broche 1, dans le même envoi que le ticket
     failPrint = true;
     const bad = (await call("POST", "/api/printer/test", { session: c, body: {} })).json;

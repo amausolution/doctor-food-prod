@@ -322,18 +322,51 @@ const CP858: Record<string, number> = {
 };
 const SUBSTITUTES: Record<string, string> = { "’": "'", "‘": "'", "“": '"', "”": '"', "–": "-", "—": "-", "…": "...", " ": " ", " ": " " };
 
-/** Encode du texte en CP858 (jeu de caractères Europe de l'Ouest des imprimantes ESC/POS). Caractère inconnu → « ? ». */
-export function encodeCp858(text: string): Uint8Array {
+/** CP850 = CP858 sauf « € » (0xD5 y est « ı ») ; CP437 n'a pas les majuscules accentuées françaises (À, È, Ê, Ô…). */
+const CP850: Record<string, number> = Object.fromEntries(Object.entries(CP858).filter(([c]) => c !== "€"));
+const CP437: Record<string, number> = Object.fromEntries(Object.entries(CP858).filter(([, b]) => b < 0xb5 && b !== 0x9d && b !== 0x9b && b !== 0x9e && b !== 0xa9 && b !== 0xb8).concat([["¢", 0x9b], ["¥", 0x9d], ["ß", 0xe1], ["°", 0xf8], ["·", 0xfa], ["²", 0xfd]]));
+/** Windows-1252 (ESC t 16 sur la plupart des Xprinter / Epson) : Latin-1 + « € » en 0x80, « œ » en 0x9C. */
+const WPC1252 = (c: string): number | undefined => {
+  const code = c.codePointAt(0)!;
+  if (code >= 0xa0 && code <= 0xff) return code;
+  return ({ "€": 0x80, "œ": 0x9c, "Œ": 0x8c, "Ÿ": 0x9f, "Š": 0x8a, "š": 0x9a, "Ž": 0x8e, "ž": 0x9e } as Record<string, number>)[c];
+};
+
+export type CodePage = 0 | 2 | 16 | 19 | "ascii";
+
+/** Un caractère absent de la table : on retire son accent (« Ô » → « O », « œ » → « oe ») plutôt que d'imprimer « ? ». */
+function fallback(c: string, enc: (c: string) => number | undefined): number[] {
+  const plain = stripAccents(c);
+  const out: number[] = [];
+  for (const x of plain) {
+    const code = x.codePointAt(0)!;
+    out.push(code < 0x80 ? code : (enc(x) ?? 0x3f));
+  }
+  return out;
+}
+
+/** Encode du texte pour la table de caractères choisie sur l'imprimante (ESC t n). */
+export function encodeFor(text: string, page: CodePage = 19): Uint8Array {
+  const enc = page === 16 ? WPC1252 : page === 2 ? (c: string) => CP850[c] : page === 0 ? (c: string) => CP437[c] : page === "ascii" ? () => undefined : (c: string) => CP858[c];
   const bytes: number[] = [];
   for (const raw of text) {
     const ch = SUBSTITUTES[raw] ?? raw;
     for (const c of ch) {
       const code = c.codePointAt(0)!;
       if (code < 0x80) bytes.push(code);
-      else bytes.push(CP858[c] ?? 0x3f);
+      else {
+        const b = enc(c);
+        if (b !== undefined) bytes.push(b);
+        else bytes.push(...fallback(c, enc));
+      }
     }
   }
   return Uint8Array.from(bytes);
+}
+
+/** Encode du texte en CP858 (jeu de caractères Europe de l'Ouest des imprimantes ESC/POS). */
+export function encodeCp858(text: string): Uint8Array {
+  return encodeFor(text, 19);
 }
 
 export interface EscPosOptions {
@@ -344,10 +377,10 @@ export interface EscPosOptions {
   /** Lignes vides avant la coupe. */
   feed?: number;
   /**
-   * Table de caractères de l'imprimante (ESC t n) : 19 = CP858 (défaut), 2 = CP850, 0 = CP437 ;
+   * Table de caractères de l'imprimante (ESC t n) : 19 = CP858 (défaut), 2 = CP850, 16 = Windows-1252, 0 = CP437 ;
    * « ascii » = accents retirés (marche sur toutes les imprimantes).
    */
-  codePage?: 0 | 2 | 19 | "ascii";
+  codePage?: CodePage;
   /** Broche du tiroir : 0 (la plupart) ou 1. */
   drawerPin?: 0 | 1;
   /**
@@ -411,14 +444,19 @@ export function escposReceipt(lines: readonly string[], opts: EscPosOptions = {}
   const page = opts.codePage ?? 19;
   const style = opts.style ?? "classic";
   // ESC @ (init), puis ESC t n (table de caractères) sauf en mode sans accents
-  const parts: Uint8Array[] = [Uint8Array.from(page === "ascii" ? [0x1b, 0x40] : [0x1b, 0x40, 0x1b, 0x74, page])];
+  // FS . : quitte le mode chinois (activé d'usine sur beaucoup d'imprimantes asiatiques : les accents y sortent en idéogrammes) ;
+  // ESC R 0 : jeu international « USA » (le jeu « France » remplace @ [ \\ ] { } par d'autres signes)
+  const parts: Uint8Array[] = [Uint8Array.from(page === "ascii" ? [0x1b, 0x40, 0x1c, 0x2e, 0x1b, 0x52, 0x00] : [0x1b, 0x40, 0x1c, 0x2e, 0x1b, 0x52, 0x00, 0x1b, 0x74, page])];
+  const encode = (t: string) => encodeFor(page === "ascii" ? stripAccents(t) : t, page);
+  // tout le ticket est centré sur le papier (ESC a 1) : un ticket de 32 colonnes sur du papier de 80 mm ne reste plus collé à gauche
+  parts.push(Uint8Array.from([0x1b, 0x61, 0x01]));
   if (style === "brand" && opts.logo) parts.push(opts.logo);
   if (style === "call") {
     // numéro d'appel (ligne « Ticket … N° 12 ») : imprimé centré en très grand (4×) avant le reste
     const m = lines.map((l) => /N° (\d+)\s*$/.exec(l)).find(Boolean);
     if (m) {
-      const n = encodeCp858(`N° ${m[1]}`);
-      parts.push(Uint8Array.from([0x1b, 0x61, 0x01, 0x1b, 0x45, 0x01, 0x1d, 0x21, 0x33]), n, Uint8Array.from([0x0a, 0x1d, 0x21, 0x00, 0x1b, 0x45, 0x00, 0x1b, 0x61, 0x00, 0x0a]));
+      const n = encode(`N° ${m[1]}`);
+      parts.push(Uint8Array.from([0x1b, 0x45, 0x01, 0x1d, 0x21, 0x33]), n, Uint8Array.from([0x0a, 0x1d, 0x21, 0x00, 0x1b, 0x45, 0x00, 0x0a]));
     }
   }
   const firstDash = lines.find((l) => /^-{8,}$/.test(l.trim()));
@@ -426,7 +464,7 @@ export function escposReceipt(lines: readonly string[], opts: EscPosOptions = {}
   const big = Uint8Array.from([0x1b, 0x45, 0x01, 0x1d, 0x21, 0x01]); // gras + double hauteur
   const bold = Uint8Array.from([0x1b, 0x45, 0x01]);
   const plain = Uint8Array.from([0x1b, 0x45, 0x00, 0x1d, 0x21, 0x00]);
-  const filet = () => parts.push(encodeCp858("=".repeat(rule)), Uint8Array.from([0x0a]));
+  const filet = () => parts.push(encode("=".repeat(rule)), Uint8Array.from([0x0a]));
   let inHeader = style === "brand"; // le nom de l'établissement (avant le premier trait) est imprimé en grand
   if (style === "frame") filet();
   for (const l of lines) {
@@ -436,7 +474,8 @@ export function escposReceipt(lines: readonly string[], opts: EscPosOptions = {}
     if (style === "frame" && isTotal) filet();
     const emphasis = isTotal ? (style === "brand" ? big : bold) : inHeader && l.trim() !== "" && !l.includes("DUPLICATA") ? big : null;
     if (emphasis) parts.push(emphasis);
-    parts.push(encodeCp858(page === "ascii" ? stripAccents(l) : l), Uint8Array.from([0x0a]));
+    // chaque ligne garde la largeur du ticket (espaces en fin) : centrées une à une, les colonnes restent alignées
+    parts.push(encode(l.length < rule ? l.padEnd(rule) : l), Uint8Array.from([0x0a]));
     if (emphasis) parts.push(plain);
     if (style === "frame" && (isTotal || isDash && firstDash === l)) filet();
   }

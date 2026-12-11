@@ -3,6 +3,7 @@ import {
   centered,
   DRAWER_PULSE,
   encodeCp858,
+  encodeFor,
   escposReceipt,
   renderReceipt,
   ticketBlocks,
@@ -152,14 +153,15 @@ describe("ESC/POS", () => {
   it("encode les accents français en CP858", () => {
     expect(Array.from(encodeCp858("é è à ç ù ê ô î É €"))).toEqual([0x82, 0x20, 0x8a, 0x20, 0x85, 0x20, 0x87, 0x20, 0x97, 0x20, 0x88, 0x20, 0x93, 0x20, 0x8c, 0x20, 0x90, 0x20, 0xd5]);
     expect(Array.from(encodeCp858("a’b—c…"))).toEqual(Array.from(new TextEncoder().encode("a'b-c...")));
-    expect(Array.from(encodeCp858("日"))).toEqual([0x3f]);
+    expect(Array.from(encodeCp858("日"))).toEqual([0x3f]); // vraiment introuvable
   });
   it("produit init, page de code, texte, avance, coupe", () => {
     const b = escposReceipt(["Bonjour", "é"]);
-    expect(Array.from(b.slice(0, 5))).toEqual([0x1b, 0x40, 0x1b, 0x74, 0x13]);
+    // init, sortie du mode chinois (FS .), jeu USA (ESC R 0), table CP858, centrage
+    expect(Array.from(b.slice(0, 13))).toEqual([0x1b, 0x40, 0x1c, 0x2e, 0x1b, 0x52, 0x00, 0x1b, 0x74, 0x13, 0x1b, 0x61, 0x01]);
     expect(Array.from(b.slice(-4))).toEqual([0x1d, 0x56, 0x42, 0x10]);
     const text = Array.from(b).map((x) => String.fromCharCode(x)).join("");
-    expect(text).toContain("Bonjour\n");
+    expect(text).toContain("Bonjour ");
     expect(b.includes(0x82)).toBe(true);
   });
   it("ajoute l'impulsion du tiroir avant la coupe, sur demande seulement", () => {
@@ -191,13 +193,23 @@ describe("numéros de téléphone sénégalais", () => {
 describe("réglages d'imprimante (Xprinter et compatibles)", () => {
   const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
   it("choisit la table de caractères et la broche du tiroir", () => {
-    expect(hex(escposReceipt(["é"], { codePage: 2, cut: false, feed: 0 }))).toBe("1b401b7402" + "82" + "0a");
-    expect(hex(escposReceipt(["é"], { codePage: 0, cut: false, feed: 0 }))).toBe("1b401b7400" + "82" + "0a");
-    expect(hex(escposReceipt([], { openDrawer: true, drawerPin: 1, cut: false, feed: 0 }))).toBe("1b401b7413" + "1b7001" + "19fa");
+    const pre = (n: string) => "1b401c2e1b5200" + "1b74" + n + "1b6101";
+    const pad = "20".repeat(31);
+    expect(hex(escposReceipt(["é"], { codePage: 2, cut: false, feed: 0 }))).toBe(pre("02") + "82" + pad + "0a");
+    expect(hex(escposReceipt(["é"], { codePage: 0, cut: false, feed: 0 }))).toBe(pre("00") + "82" + pad + "0a");
+    expect(hex(escposReceipt(["é"], { codePage: 16, cut: false, feed: 0 }))).toBe(pre("10") + "e9" + pad + "0a");
+    expect(hex(escposReceipt([], { openDrawer: true, drawerPin: 1, cut: false, feed: 0 }))).toBe(pre("13") + "1b7001" + "19fa");
+  });
+  it("chaque table a ses propres codes ; un caractère absent perd son accent au lieu de devenir « ? »", () => {
+    expect(Array.from(encodeFor("€", 19))).toEqual([0xd5]);
+    expect(Array.from(encodeFor("€", 2))).toEqual([0x45, 0x55, 0x52]); // CP850 : pas d’euro → « EUR »
+    expect(Array.from(encodeFor("È", 0))).toEqual([0x45]); // CP437 n'a pas « È »
+    expect(Array.from(encodeFor("é à ç", 16))).toEqual([0xe9, 0x20, 0xe0, 0x20, 0xe7]);
+    expect(Array.from(encodeFor("Écart œuf", 19))).toEqual([0x90, ...Array.from(new TextEncoder().encode("cart oeuf"))]);
   });
   it("mode sans accents : aucun octet au-dessus de 0x7f et pas de changement de table", () => {
     const b = escposReceipt(["Crème brûlée à 5 € — œuf"], { codePage: "ascii" });
-    expect(hex(b.slice(0, 2))).toBe("1b40");
+    expect(hex(b.slice(0, 7))).toBe("1b401c2e1b5200");
     expect([...b].every((x) => x < 0x80)).toBe(true);
     expect(new TextDecoder().decode(b)).toContain("Creme brulee a 5 EUR - oeuf");
   });
