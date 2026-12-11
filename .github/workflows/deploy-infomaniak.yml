@@ -84,12 +84,17 @@ jobs:
           KNOWN: ${{ secrets.INFOMANIAK_SSH_KNOWN_HOSTS }}
         run: |
           install -m 700 -d ~/.ssh
-          printf '%s\n' "$KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
-          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts && chmod 644 ~/.ssh/known_hosts
+          # copier-coller depuis Windows : retours chariot et espaces en trop retirés
+          printf '%s\n' "$KEY" | tr -d '\r' > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN" | tr -d '\r' > ~/.ssh/known_hosts && chmod 644 ~/.ssh/known_hosts
+          H=$(printf '%s' "$SSH_HOST" | tr -d '[:space:]'); U=$(printf '%s' "$SSH_USER" | tr -d '[:space:]')
+          # empreinte de la clé utilisée (publique, sans danger) : à comparer avec « ssh-keygen -lf deploy_prod.pub » sur le PC
+          echo "Clé utilisée : $(ssh-keygen -y -f ~/.ssh/deploy_key | ssh-keygen -lf - || echo 'clé illisible : secret INFOMANIAK_SSH_KEY incomplet')"
+          echo "Utilisateur : ${#U} caractères, hôte : ${#H} caractères"
           {
             echo "Host infomaniak"
-            echo "  HostName $SSH_HOST"
-            echo "  User $SSH_USER"
+            echo "  HostName $H"
+            echo "  User $U"
             echo "  Port $SSH_PORT"
             echo "  IdentityFile ~/.ssh/deploy_key"
             echo "  IdentitiesOnly yes"
