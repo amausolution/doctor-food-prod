@@ -320,9 +320,9 @@ function ResetLocalDialog({ onClose }: { onClose: () => void }) {
       ) : (
         <div className="space-y-3 text-sm">
           <p>
-            Avant de commencer pour de vrai : <b>toutes les ventes, sessions, Z, stock, achats, fournisseurs, clients et comptes de cette caisse sont effacés</b>. La caisse redémarre neuve, puis reprend le menu, le stock (articles à zéro) et l'équipe depuis le serveur.
+            Avant de commencer pour de vrai : <b>toutes les ventes, sessions, Z, stock, achats, fournisseurs, clients et comptes de cette caisse sont effacés</b>. La caisse redémarre neuve, puis reprend depuis le serveur l'équipe, les réglages et le menu (s'il a été gardé en ligne).
           </p>
-          <p className="text-stone-600">L'ancienne base est gardée à côté sur ce PC (rien n'est détruit). Pensez à faire aussi la remise à zéro du serveur (Gestion en ligne › Réglages) avant de reconnecter la caisse.</p>
+          <p className="text-stone-600">L'ancienne base est gardée à côté sur ce PC (rien n'est détruit). Faites d'abord la remise à zéro du serveur (Gestion en ligne › Réglages, case « Garder le menu » décochée pour un menu vide), sinon la caisse récupère l'ancien menu en se reconnectant.</p>
           <label className="block font-medium">
             Tapez REMISE A ZERO pour confirmer
             <input className="mt-1 w-full rounded-lg border p-2" value={confirm} onChange={(e) => setConfirm(e.target.value)} />

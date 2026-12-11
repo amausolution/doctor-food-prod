@@ -376,11 +376,11 @@ describe.skipIf(!hasPhp)("PWA du gérant à distance (e2e)", () => {
     const rz = page.getByTestId("reset-all");
     await rz.getByLabel("Mot de passe").fill("Tortue-lampadaire-violon-77");
     await rz.getByLabel("Tapez REMISE A ZERO pour confirmer").fill("REMISE A ZERO");
-    await rz.getByRole("button", { name: "Tout effacer sauf l'administrateur" }).click();
+    await rz.getByRole("button", { name: "Tout effacer sauf les comptes" }).click();
     await page.getByText("Remise à zéro faite.").waitFor({ timeout: 15_000 });
     const tokAfter = (await page.evaluate(() => JSON.parse(localStorage.getItem("remoteAuth")!).access)) as string;
     const usersAfter = await (await fetch(`${apiUrl}/admin/users`, { headers: { Authorization: `Bearer ${tokAfter}` } })).json();
-    expect((usersAfter.users as { username: string }[]).map((u) => u.username)).toEqual(["chef.resto"]);
+    expect((usersAfter.users as { username: string }[]).map((u) => u.username)).toContain("chef.resto"); // les comptes sont gardés
     const catAfter = await (await fetch(`${apiUrl}/admin/catalog`, { headers: { Authorization: `Bearer ${tokAfter}` } })).json();
     expect([catAfter.items.length, catAfter.categories.length]).toEqual([0, 0]); // par défaut le menu est effacé aussi
 

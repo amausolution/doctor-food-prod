@@ -1330,13 +1330,13 @@ function ResetAll() {
   if (done)
     return (
       <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm font-semibold text-emerald-800">
-        Remise à zéro faite. Sur chaque caisse : menu ⋮ › « Repartir de zéro (production) » (décochez « Charger le menu Dr. Food » pour partir d'un menu vide), puis appairez-la de nouveau avec un code (Appareils). Recréez ensuite l'équipe (Équipe).
+        Remise à zéro faite. Sur chaque caisse : menu ⋮ › « Repartir de zéro (production) » (décochez « Charger le menu Dr. Food » pour partir d'un menu vide), puis appairez-la de nouveau avec un code (Appareils). L'équipe et les réglages reviennent tout seuls sur la caisse.
       </p>
     );
   return (
     <div className="space-y-2 text-sm" data-testid="reset-all">
       <p>
-        Pour démarrer la production : <b>efface les ventes, tickets, Z, stock et mouvements, achats, fournisseurs, clients, instantanés, le journal, toute l'équipe sauf les administrateurs, le menu (catégories, articles, recettes, articles de stock), et déconnecte les caisses</b>. Les réglages et les comptes administrateur sont gardés.
+        Pour démarrer la production : <b>efface les ventes, tickets, Z, stock et mouvements, achats, fournisseurs, clients, instantanés, le journal, le menu (catégories, articles, recettes, articles de stock), et déconnecte les caisses</b>. Tous les comptes (administrateur, gérants, équipe de caisse avec leur code PIN) et les réglages sont gardés.
       </p>
       <p className="text-red-700">Irréversible. Faites ensuite « Repartir de zéro » sur chaque caisse et appairez-la de nouveau.</p>
       <label className="block font-medium">
@@ -1353,7 +1353,7 @@ function ResetAll() {
       </label>
       <ErrorBanner error={err} />
       <Btn tone="danger" disabled={busy || !pwd || confirm.trim() !== "REMISE A ZERO"} onClick={() => void go()}>
-        {keepMenu ? "Tout effacer sauf l'administrateur et le menu" : "Tout effacer sauf l'administrateur"}
+        {keepMenu ? "Tout effacer sauf les comptes et le menu" : "Tout effacer sauf les comptes"}
       </Btn>
     </div>
   );

@@ -13,8 +13,9 @@ use Illuminate\Support\Facades\Hash;
 
 /**
  * Remise à zéro avant la mise en production : on efface l'activité d'essai (ventes, stock, achats, fournisseurs, instantanés,
- * journal…), l'équipe, les appareils et, sauf demande contraire (keepMenu), le menu (catégories, articles, recettes, articles de stock).
- * Restent les comptes administrateur et les réglages. Les caisses doivent ensuite être réinstallées (base neuve) et appairées de nouveau.
+ * journal…), les appareils et, sauf demande contraire (keepMenu), le menu (catégories, articles, recettes, articles de stock).
+ * Restent tous les comptes (administrateurs, gérants, équipe de caisse avec leur code PIN) et les réglages.
+ * Les caisses doivent ensuite être réinstallées (base neuve) et appairées de nouveau : elles récupèrent l'équipe et les réglages.
  */
 class ResetController extends Controller
 {
@@ -36,18 +37,14 @@ class ResetController extends Controller
             throw new ApiException(400, 'CONFIRM_REQUIRED', 'Tapez « '.self::CONFIRM.' » pour confirmer');
         }
         $keepMenu = ($b['keepMenu'] ?? false) === true;
-        $counts = DB::transaction(function () use ($me, $keepMenu): array {
+        $counts = DB::transaction(function () use ($keepMenu): array {
             $n = [];
             // le menu en ligne n'est pas une table : ce sont les opérations « catalog_* » du journal de synchronisation
             $n['opérations'] = $keepMenu ? DB::table('sync_ops')->whereNotIn('op_type', self::KEEP_OPS)->delete() : DB::table('sync_ops')->delete();
-            foreach (['purchase_lines', 'purchases', 'supplier_payments', 'suppliers', 'remote_snapshots', 'device_events', 'device_commands', 'kitchen_links', 'notification_prefs', 'pairing_codes', 'devices', 'staff'] as $t) {
+            foreach (['purchase_lines', 'purchases', 'supplier_payments', 'suppliers', 'remote_snapshots', 'device_events', 'device_commands', 'kitchen_links', 'pairing_codes', 'devices'] as $t) {
                 $n[$t] = DB::table($t)->delete();
             }
-            // l'équipe : seuls les administrateurs restent (et celui qui lance la remise à zéro, quel que soit son rôle)
-            $gone = User::where('role', '!=', 'admin')->where('id', '!=', $me->id)->pluck('id');
-            DB::table('personal_access_tokens')->where('tokenable_type', User::class)->whereIn('tokenable_id', $gone)->delete();
-            $n['comptes'] = User::whereIn('id', $gone)->delete(); // jetons, appareils de confiance et liens : supprimés en cascade
-            User::query()->update(['staff_id' => null]);
+            // les comptes (en ligne et équipe de caisse) sont tous gardés
             $n['journal'] = DB::table('audit_logs')->delete();
 
             return $n;

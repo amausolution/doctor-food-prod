@@ -7,7 +7,7 @@ use Tests\TestCase;
 
 class ResetTest extends TestCase
 {
-    public function test_the_admin_wipes_the_trial_data_but_keeps_the_admin_the_menu_and_the_settings(): void
+    public function test_the_admin_wipes_the_trial_data_but_keeps_the_accounts_the_menu_and_the_settings(): void
     {
         \Illuminate\Support\Facades\Storage::fake('local');
         $admin = $this->adminHeaders();
@@ -33,9 +33,9 @@ class ResetTest extends TestCase
 
         $this->postJson('/admin/reset', ['password' => self::PASS, 'confirm' => 'REMISE A ZERO', 'keepMenu' => true], $admin)->assertOk();
 
-        // gardés : l'admin (toujours connecté), le menu, les réglages
+        // gardés : tous les comptes (l'admin reste connecté), le menu, les réglages
         $this->getJson('/me', $admin)->assertOk();
-        $this->assertSame(['patron'], DB::table('users')->pluck('username')->all());
+        $this->assertEqualsCanonicalizing(['patron', 'fatou'], DB::table('users')->pluck('username')->all());
         $this->assertSame(['catalog_category'], DB::table('sync_ops')->pluck('op_type')->all());
         $this->assertSame(['Burgers'], array_column($this->getJson('/admin/catalog', $admin)->assertOk()->json('categories'), 'name'));
         $this->assertSame('Chez Test', $this->getJson('/admin/config', $admin)->assertOk()->json('settings.establishment.name'));
@@ -59,6 +59,6 @@ class ResetTest extends TestCase
         $this->postJson('/admin/reset', ['password' => self::PASS, 'confirm' => 'REMISE A ZERO'], $admin)->assertOk();
         $this->assertSame(0, DB::table('sync_ops')->count());
         $this->assertSame([], $this->getJson('/admin/catalog', $admin)->assertOk()->json('categories'));
-        $this->assertSame(['patron'], DB::table('users')->pluck('username')->all());
+        $this->assertSame(['patron'], DB::table('users')->pluck('username')->all()); // seul compte existant : gardé
     }
 }
