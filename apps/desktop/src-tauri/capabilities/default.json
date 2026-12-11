@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Le poste lance son propre serveur local (Node) ; la page web n'a aucun accès aux API Tauri.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    { "identifier": "shell:allow-spawn", "allow": [{ "name": "binaries/node", "sidecar": true, "args": true }] }
+  ]
+}

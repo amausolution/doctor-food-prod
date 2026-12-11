@@ -1,0 +1,153 @@
+name: deploy-infomaniak
+
+# Déploie le serveur Laravel (apps/server-laravel) sur l'hébergement Infomaniak par SSH + rsync,
+# et, si la variable INFOMANIAK_PWA_PATH est définie, la PWA du gérant « à distance » (site statique + remote.json).
+# Déclenché à chaque fusion sur « main » qui touche le serveur, ou à la main (Actions → deploy-infomaniak → Run workflow,
+# avec éventuellement une ancienne version à redéployer : c'est le retour arrière).
+# Réglages à faire une fois : voir apps/server-laravel/README.md, section « Déploiement automatique ».
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/server-laravel/**"
+      - "apps/web/**"
+      - "packages/**"
+      - ".github/workflows/deploy-infomaniak.yml"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branche, étiquette ou commit à déployer (vide = main)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+# Un seul déploiement à la fois, jamais interrompu en cours de route.
+concurrency:
+  group: deploy-infomaniak
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, pdo_sqlite, sodium, bcmath
+          tools: composer:v2
+      - run: composer install --no-interaction --prefer-dist --working-dir=apps/server-laravel
+      - run: php artisan test
+        working-directory: apps/server-laravel
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    # Créez l'environnement « production » (Settings → Environments) pour exiger une approbation avant chaque mise en ligne.
+    environment: production
+    env:
+      SSH_HOST: ${{ secrets.INFOMANIAK_SSH_HOST }}
+      SSH_USER: ${{ secrets.INFOMANIAK_SSH_USER }}
+      SSH_PORT: ${{ vars.INFOMANIAK_SSH_PORT || '22' }}
+      DEPLOY_PATH: ${{ vars.INFOMANIAK_DEPLOY_PATH }}
+      PHP_BIN: ${{ vars.INFOMANIAK_PHP_BIN || '/opt/php8.3/bin/php' }}
+      API_URL: ${{ vars.API_URL }}
+    steps:
+      - name: Vérifier les réglages
+        env:
+          KEY: ${{ secrets.INFOMANIAK_SSH_KEY }}
+          KNOWN: ${{ secrets.INFOMANIAK_SSH_KNOWN_HOSTS }}
+        run: |
+          missing=""
+          for v in SSH_HOST SSH_USER DEPLOY_PATH API_URL; do [ -n "${!v}" ] || missing="$missing $v"; done
+          [ -n "$KEY" ] || missing="$missing INFOMANIAK_SSH_KEY"
+          [ -n "$KNOWN" ] || missing="$missing INFOMANIAK_SSH_KNOWN_HOSTS"
+          if [ -n "$missing" ]; then echo "::error::Réglages manquants :$missing (voir apps/server-laravel/README.md)"; exit 1; fi
+          case "$DEPLOY_PATH" in /*) ;; *) echo "::error::INFOMANIAK_DEPLOY_PATH doit être un chemin absolu"; exit 1;; esac
+          case "$DEPLOY_PATH" in /|/home|/home/) echo "::error::INFOMANIAK_DEPLOY_PATH trop large"; exit 1;; esac
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, pdo_sqlite, sodium, bcmath
+          tools: composer:v2
+
+      # Les dépendances sont installées ici (sans outils de développement) : le serveur n'a pas besoin de Composer.
+      - name: Installer les dépendances de production
+        run: composer install --no-dev --no-scripts --no-interaction --prefer-dist --optimize-autoloader --working-dir=apps/server-laravel
+
+      - name: Préparer SSH
+        env:
+          KEY: ${{ secrets.INFOMANIAK_SSH_KEY }}
+          KNOWN: ${{ secrets.INFOMANIAK_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts && chmod 644 ~/.ssh/known_hosts
+          {
+            echo "Host infomaniak"
+            echo "  HostName $SSH_HOST"
+            echo "  User $SSH_USER"
+            echo "  Port $SSH_PORT"
+            echo "  IdentityFile ~/.ssh/deploy_key"
+            echo "  IdentitiesOnly yes"
+            echo "  StrictHostKeyChecking yes"
+            echo "  ConnectTimeout 20"
+          } > ~/.ssh/config
+          ssh infomaniak "echo connexion SSH ok"
+
+      # Le dossier storage/ (sauvegardes des caisses, journaux) et le fichier .env ne sont JAMAIS touchés ni supprimés.
+      - name: Envoyer les fichiers
+        run: |
+          ssh infomaniak "mkdir -p '$DEPLOY_PATH' '$DEPLOY_PATH/storage/app' '$DEPLOY_PATH/storage/framework/cache' '$DEPLOY_PATH/storage/framework/sessions' '$DEPLOY_PATH/storage/framework/views' '$DEPLOY_PATH/storage/logs' '$DEPLOY_PATH/bootstrap/cache'"
+          rsync -rlz --delete --itemize-changes \
+            --include '.env.example' --exclude '.env' --exclude '.env.*' --exclude '/storage/' --exclude '/bootstrap/cache/' \
+            --exclude '/tests/' --exclude '.git*' --exclude 'node_modules/' --exclude '*.sqlite' --exclude '.phpunit.result.cache' \
+            -e ssh apps/server-laravel/ "infomaniak:$DEPLOY_PATH/"
+
+      - name: Mettre à jour la base et les caches
+        run: |
+          ssh infomaniak "set -e; cd '$DEPLOY_PATH'; test -f .env || { echo 'ERREUR : .env absent sur le serveur (voir la première installation dans le README)'; exit 1; }
+            '$PHP_BIN' artisan package:discover --ansi
+            '$PHP_BIN' artisan migrate --force
+            '$PHP_BIN' artisan config:cache
+            '$PHP_BIN' artisan route:cache
+            '$PHP_BIN' artisan fastfood:check"
+
+      # PWA du gérant à distance : le même programme que sur la caisse, en site statique ; remote.json lui dit où est l'API.
+      - uses: pnpm/action-setup@v4
+        if: ${{ vars.INFOMANIAK_PWA_PATH != '' }}
+      - uses: actions/setup-node@v4
+        if: ${{ vars.INFOMANIAK_PWA_PATH != '' }}
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Publier la PWA du gérant (suivi à distance)
+        if: ${{ vars.INFOMANIAK_PWA_PATH != '' }}
+        env:
+          PWA_PATH: ${{ vars.INFOMANIAK_PWA_PATH }}
+        run: |
+          case "$PWA_PATH" in /*) ;; *) echo "::error::INFOMANIAK_PWA_PATH doit être un chemin absolu"; exit 1;; esac
+          case "$PWA_PATH" in /|/home|/home/) echo "::error::INFOMANIAK_PWA_PATH trop large"; exit 1;; esac
+          pnpm install --frozen-lockfile --filter @fastfood/web...
+          pnpm --filter @fastfood/web build
+          printf '{"remoteApi":"%s"}\n' "${API_URL%/}" > apps/web/dist/remote.json
+          ssh infomaniak "mkdir -p '$PWA_PATH'"
+          # /releases/ (installateur et latest.json des mises à jour de la caisse) est publié par build-desktop : jamais effacé ici
+          rsync -rlz --delete --itemize-changes --exclude '/releases/' -e ssh apps/web/dist/ "infomaniak:$PWA_PATH/"
+
+      - name: Vérifier que l'API répond
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS --max-time 15 "$API_URL/health" | tee /dev/stderr | grep -q '"status":"ok"'; then echo; echo "API en ligne"; exit 0; fi
+            sleep 5
+          done
+          echo "::error::L'API ne répond pas après le déploiement ($API_URL/health)"; exit 1

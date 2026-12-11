@@ -1,0 +1,101 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Fredoka", "Inter", sans-serif;
+  --color-brand: #d7261e;
+  --color-brand-dark: #a81c15;
+  --color-brand-soft: #fdecea;
+  --color-ink: #2f2b2a;
+  --color-charcoal-2: #3d3837;
+  --color-charcoal-3: #4a4444;
+  --color-bun: #f4a340;
+  --color-ground: #f5f3ee;
+  --color-line: #e7e5e4;
+  --color-muted: #57534e;
+}
+
+html, body, #root { height: 100%; }
+@supports (height: 100dvh) { body, #root { height: 100dvh; } } /* iPhone : la barre d'adresse de Safari ne coupe plus le bas de l'écran */
+/* Comportement d'application : jamais de défilement horizontal, pas d'effet élastique, pas de zoom au toucher */
+html, body { overflow-x: hidden; overscroll-behavior: none; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+@media (max-width: 1023px) { input, select, textarea { font-size: 16px !important; } } /* iOS zoome sur les champs plus petits que 16 px */
+body { background: #f5f3ee; color: #2f2b2a; }
+.font-display { font-family: var(--font-display); }
+@keyframes pop { from { transform: scale(.96); opacity: 0 } to { transform: scale(1); opacity: 1 } }
+.pop { animation: pop .12s ease-out; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #d6cfc4; border-radius: 8px; }
+button { touch-action: manipulation; }
+.ticket { font-family: "Consolas", "Courier New", monospace; white-space: pre; }
+
+/* Tailwind 4 met des bordures noires par défaut : on revient à un gris doux. */
+@layer base {
+  *, ::after, ::before, ::backdrop, ::file-selector-button { border-color: #e7e0d6; }
+}
+
+/* Infobulles : <Tip text="…" /> à l'intérieur d'un bouton (élément masqué aux lecteurs d'écran, il ne change pas le nom du bouton). */
+.tip-host { position: relative; }
+.tip {
+  position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+  width: max-content; max-width: 16rem; padding: .5rem .75rem; border-radius: .6rem;
+  background: #1c1917; color: #fff; font-size: .8rem; font-weight: 500; line-height: 1.25; text-align: left; white-space: normal;
+  box-shadow: 0 6px 20px rgb(0 0 0 / .25); opacity: 0; pointer-events: none; z-index: 60; transition: opacity .12s .35s;
+}
+.tip[data-align="end"] { left: auto; right: 0; transform: none; }
+.tip[data-align="start"] { left: 0; transform: none; }
+.tip-host:hover > .tip, .tip-host:focus-visible > .tip { opacity: 1; }
+
+/* Tableaux : sans quadrillage, lignes aérées, entêtes discrètes. */
+table { border-collapse: separate; border-spacing: 0; }
+thead th { background: transparent !important; color: #78716c; font-size: .72rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: .85rem 1rem !important; border-bottom: 1px solid #ece6dc; }
+tbody td { padding: .8rem 1rem !important; border-top: 1px solid #f1ece4 !important; }
+tbody tr:first-child td { border-top: 0 !important; }
+tbody tr:hover td { background: #faf7f2; }
+
+/* Curseur « main » sur tout ce qui se clique ; « interdit » sur ce qui est désactivé. */
+button, select, summary, [role="button"], [role="tab"], [role="radio"], [role="option"], [role="menuitem"], a[href],
+label:has(> input[type="checkbox"]), label:has(> input[type="radio"]), input[type="checkbox"], input[type="radio"], input[type="date"], input[type="time"], input[type="file"], tr[tabindex], [data-clickable] { cursor: pointer; }
+button:disabled, select:disabled, input:disabled, [aria-disabled="true"], label:has(> input:disabled) { cursor: not-allowed; }
+
+/* Cases à cocher à la couleur de la marque. */
+input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none; flex: none; position: relative;
+  width: 1.3rem; height: 1.3rem; margin: 0; border: 2px solid #c9c1b6; border-radius: .4rem; background: #fff;
+  transition: background-color .12s, border-color .12s, box-shadow .12s; vertical-align: middle;
+}
+input[type="checkbox"]:hover:not(:disabled) { border-color: var(--color-brand); }
+input[type="checkbox"]:checked { background: var(--color-brand); border-color: var(--color-brand); }
+input[type="checkbox"]:checked::after {
+  content: ""; position: absolute; left: 34%; top: 14%; width: 30%; height: 56%;
+  border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg);
+}
+input[type="checkbox"]:focus-visible { outline: 3px solid rgb(215 38 30 / .3); outline-offset: 2px; }
+input[type="checkbox"]:disabled { opacity: .5; background: #f1ede6; }
+@media (pointer: coarse) { input[type="checkbox"] { width: 1.5rem; height: 1.5rem; } }
+
+/* Listes déroulantes : même allure que les champs de saisie, partout (le style natif d'iOS les rendait grises et différentes). */
+select:not([multiple]) {
+  appearance: none; -webkit-appearance: none;
+  background-color: #fff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%2378716c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 7.5 5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right .8rem center; background-size: 1.15rem;
+  padding-right: 2.6rem !important; min-height: 2.75rem; text-overflow: ellipsis;
+}
+select:disabled { background-color: #f1ede6; opacity: .7; }
+/* Champ actif : même anneau de marque partout (au lieu du contour noir du navigateur). */
+input:not([type="checkbox"]):not([type="radio"]):focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--color-brand); box-shadow: 0 0 0 3px rgb(215 38 30 / .2); }
+
+/* Tactile : cibles d'au moins 40 px, glissières faciles à attraper, encoche et coins arrondis en paysage. */
+@media (pointer: coarse) {
+  button, [role="tab"], select, summary { min-height: 40px; }
+  input[type="range"] { height: 32px; }
+}
+#root { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); box-sizing: border-box; }
+
+/* Cases à cocher : une ligne = une zone de toucher confortable, avec de l'air entre deux cases. */
+label:has(> input[type="checkbox"]) { min-height: 2.25rem; padding-block: .25rem; }
+@media (pointer: coarse) { label:has(> input[type="checkbox"]) { min-height: 2.75rem; } }
+
+@keyframes pin-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-10px); } 40% { transform: translateX(9px); } 60% { transform: translateX(-6px); } 80% { transform: translateX(4px); } }
+@media (prefers-reduced-motion: reduce) { .animate-\[pin-shake_0\.4s\] { animation: none; } }

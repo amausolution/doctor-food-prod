@@ -1,0 +1,18 @@
+# Hébergement Apache (Infomaniak) : toute adresse interne de l'application (/gestion, /cuisine…) renvoie index.html,
+# sinon actualiser la page donne « Erreur 404 ». Les vrais fichiers (images, scripts) restent servis tels quels.
+# Filet de sécurité si la réécriture est désactivée : une adresse inconnue affiche quand même l'application.
+ErrorDocument 404 /index.html
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^ index.html [L]
+</IfModule>
+
+# Le programme de l'application, le manifeste et l'adresse de l'API ne doivent jamais rester en cache périmé.
+<IfModule mod_headers.c>
+  <FilesMatch "^(index\.html|sw\.js|manifest\.webmanifest|remote\.json)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>

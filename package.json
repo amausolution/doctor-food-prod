@@ -1,0 +1,39 @@
+{
+  "name": "doctor-food",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "lint": "pnpm -r lint",
+    "check:local": "node scripts/check-local.mjs",
+    "test:php": "node scripts/run-php.mjs --cwd=apps/server-laravel artisan test",
+    "test:all": "pnpm test && pnpm test:php && pnpm test:scripts",
+    "php": "node scripts/run-php.mjs",
+    "test:scripts": "node scripts/php-find.test.mjs && node scripts/php-fix.test.mjs",
+    "server:install": "node scripts/run-composer.mjs install --working-dir=apps/server-laravel --prefer-dist",
+    "server:artisan": "node scripts/run-php.mjs --cwd=apps/server-laravel artisan",
+    "test:mysql": "node scripts/test-mysql.mjs",
+    "php:fix": "node scripts/php-fix.mjs",
+    "cloud:local": "node scripts/cloud-local.mjs",
+    "cloud:code": "node scripts/cloud-local.mjs code",
+    "demo": "pnpm --filter @fastfood/web build && pnpm --filter @fastfood/caisse-server start --demo",
+    "dev:server": "pnpm --filter @fastfood/caisse-server dev",
+    "dev:web": "pnpm --filter @fastfood/web dev",
+    "desktop:dev": "pnpm --filter @fastfood/desktop dev",
+    "desktop:build": "pnpm --filter @fastfood/desktop build",
+    "demo:desktop": "pnpm --filter @fastfood/web build && pnpm --filter @fastfood/caisse-server start --demo --mode desktop",
+    "demo:pwa": "pnpm --filter @fastfood/web build && pnpm --filter @fastfood/caisse-server start --demo --mode pwa",
+    "demo:pwa:phone": "pnpm --filter @fastfood/web build && pnpm --filter @fastfood/caisse-server start --demo --mode pwa --host 0.0.0.0",
+    "demo:pwa:windows": "node scripts/pwa-with-desktop-db.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

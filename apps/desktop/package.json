@@ -1,0 +1,17 @@
+{
+  "name": "@fastfood/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare:app": "node scripts/prepare.mjs",
+    "dev": "node scripts/prepare.mjs && tauri dev",
+    "build": "node scripts/prepare.mjs && tauri build",
+    "typecheck": "echo \"rien à vérifier côté TypeScript\"",
+    "test": "echo \"voir pnpm --filter @fastfood/web test\""
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0",
+    "esbuild": "^0.25.0"
+  }
+}

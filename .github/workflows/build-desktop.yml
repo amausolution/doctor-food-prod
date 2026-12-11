@@ -1,0 +1,150 @@
+name: build-desktop
+# Compile, signe et publie une version du poste caisse Windows (Tauri + NSIS).
+#   - À la main : Actions → build-desktop → Run workflow (indiquez la version, ex. 0.2.0).
+#   - Ou en poussant une étiquette : caisse-v0.2.0
+# L'installateur et latest.json sont déposés sur l'hébergement Infomaniak (dossier « releases » du site de la PWA) :
+# les caisses déjà installées y trouvent la nouvelle version et proposent « Mettre à jour maintenant ».
+# Réglages (une fois) : voir GUIDE-DEPLOIEMENT-INFOMANIAK.md, section « Mises à jour de la caisse ».
+# L'installateur n'est pas signé pour Windows : SmartScreen affichera « Windows a protégé votre PC » à la première installation.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Numéro de version, plus grand que l'actuel (ex. 0.2.0)"
+        required: true
+      notes:
+        description: "Nouveautés affichées au gérant (facultatif)"
+        required: false
+        default: ""
+  push:
+    tags: ["caisse-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Numéro de version
+        id: v
+        shell: bash
+        env:
+          INPUT: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          v="${INPUT:-${REF_NAME#caisse-v}}"
+          echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::Version invalide « $v » (attendu : 1.2.3)"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - run: pnpm install --frozen-lockfile
+      - name: Appliquer le numéro de version
+        shell: bash
+        env:
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          node -e "const f='apps/desktop/src-tauri/tauri.conf.json';const c=require('./'+f);c.version=process.env.V;require('fs').writeFileSync(f,JSON.stringify(c,null,2)+'\n')"
+          sed -i "0,/^version = .*/s//version = \"$V\"/" apps/desktop/src-tauri/Cargo.toml
+      - name: Compiler et signer l'installateur
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: pnpm --filter @fastfood/desktop build
+      - name: Vérifier l'installateur et sa signature
+        shell: bash
+        run: |
+          ls -la apps/desktop/src-tauri/target/release/bundle/nsis/
+          ls apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+          ls apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe.sig
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dr-food-caisse-windows
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+            apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe.sig
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    needs: windows
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      SSH_HOST: ${{ secrets.INFOMANIAK_SSH_HOST }}
+      SSH_USER: ${{ secrets.INFOMANIAK_SSH_USER }}
+      SSH_PORT: ${{ vars.INFOMANIAK_SSH_PORT || '22' }}
+      PWA_PATH: ${{ vars.INFOMANIAK_PWA_PATH }}
+      SITE_URL: ${{ vars.PWA_URL || secrets.PWA_URL }}
+      V: ${{ needs.windows.outputs.version }}
+      NOTES: ${{ inputs.notes }}
+    steps:
+      - name: Vérifier les réglages
+        env:
+          KEY: ${{ secrets.INFOMANIAK_SSH_KEY }}
+          KNOWN: ${{ secrets.INFOMANIAK_SSH_KNOWN_HOSTS }}
+        run: |
+          missing=""
+          for v in SSH_HOST SSH_USER PWA_PATH SITE_URL; do [ -n "${!v}" ] || missing="$missing $v"; done
+          [ -n "$KEY" ] || missing="$missing INFOMANIAK_SSH_KEY"
+          [ -n "$KNOWN" ] || missing="$missing INFOMANIAK_SSH_KNOWN_HOSTS"
+          if [ -n "$missing" ]; then echo "::error::Réglages manquants :$missing (SITE_URL = variable ou secret « PWA_URL » du dépôt, avec l'adresse du site de la PWA, ex. https://gestion.snddarouminane.sn)"; exit 1; fi
+          case "$PWA_PATH" in /*) ;; *) echo "::error::INFOMANIAK_PWA_PATH doit être un chemin absolu"; exit 1;; esac
+          case "$PWA_PATH" in /|/home|/home/) echo "::error::INFOMANIAK_PWA_PATH trop large"; exit 1;; esac
+      - uses: actions/download-artifact@v4
+        with:
+          name: dr-food-caisse-windows
+          path: dist
+      - name: Préparer SSH
+        env:
+          KEY: ${{ secrets.INFOMANIAK_SSH_KEY }}
+          KNOWN: ${{ secrets.INFOMANIAK_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts && chmod 644 ~/.ssh/known_hosts
+          {
+            echo "Host infomaniak"
+            echo "  HostName $SSH_HOST"
+            echo "  User $SSH_USER"
+            echo "  Port $SSH_PORT"
+            echo "  IdentityFile ~/.ssh/deploy_key"
+            echo "  IdentitiesOnly yes"
+            echo "  StrictHostKeyChecking yes"
+            echo "  ConnectTimeout 20"
+          } > ~/.ssh/config
+          ssh infomaniak "echo connexion SSH ok"
+      - name: Publier l'installateur et latest.json
+        run: |
+          set -e
+          exe=$(ls dist/*-setup.exe | head -1)
+          sig=$(cat "$exe.sig")
+          name="Dr-Food-Caisse_${V}_x64-setup.exe"
+          mkdir -p out
+          cp "$exe" "out/$name"
+          notes="${NOTES:-Mise à jour de la caisse}"
+          node -e '
+            const [v, url, sig, notes] = process.argv.slice(1);
+            const json = { version: v, notes, pub_date: new Date().toISOString(), platforms: { "windows-x86_64": { signature: sig, url } } };
+            require("fs").writeFileSync("out/latest.json", JSON.stringify(json, null, 2) + "\n");
+          ' "$V" "${SITE_URL%/}/releases/$name" "$sig" "$notes"
+          cat out/latest.json
+          ssh infomaniak "mkdir -p '$PWA_PATH/releases'"
+          # l'installateur d'abord, latest.json en dernier : une caisse ne voit la nouvelle version qu'une fois le fichier en place
+          rsync -rlz --itemize-changes -e ssh "out/$name" "infomaniak:$PWA_PATH/releases/"
+          rsync -rlz --itemize-changes -e ssh out/latest.json "infomaniak:$PWA_PATH/releases/"
+      - name: Vérifier la publication
+        run: |
+          curl -fsS --max-time 20 "${SITE_URL%/}/releases/latest.json" | tee /dev/stderr | grep -q "\"version\": \"$V\""
+          curl -fsSI --max-time 20 "${SITE_URL%/}/releases/Dr-Food-Caisse_${V}_x64-setup.exe" | head -1

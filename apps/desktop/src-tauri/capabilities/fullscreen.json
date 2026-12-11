@@ -1,0 +1,23 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "fullscreen",
+  "description": "La page de la caisse (serveur local de ce PC) peut lire et changer l'état plein écran, fermer la fenêtre (après confirmation) et gérer les mises à jour de l'application. Rien d'autre.",
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:*",
+      "http://localhost:*"
+    ]
+  },
+  "permissions": [
+    "core:window:allow-is-fullscreen",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-destroy",
+    "allow-app-version",
+    "allow-check-update",
+    "allow-install-update",
+    "allow-update-progress"
+  ]
+}
