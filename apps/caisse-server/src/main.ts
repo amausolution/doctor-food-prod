@@ -60,7 +60,7 @@ if (restoreUrl) {
 
 // `--demo` : données de démonstration au premier lancement (essais, tests). Sans cela, l'assistant d'installation s'affiche.
 const demo = process.argv.includes("--demo") || process.env.FF_DEMO === "1";
-const lanWanted = mode !== "pwa" && arg("lan", "1") !== "0";
+const lanWanted = mode !== "pwa" && arg("lan", "0") === "1"; // écran de cuisine retiré : accès tablette coupé, sauf `--lan 1`
 let lanPortWanted = Number(arg("lan-port", "4790"));
 const lanFree = (p: number) =>
   new Promise<boolean>((ok) => {
@@ -91,7 +91,7 @@ async function boot(first: boolean): Promise<Running> {
   }
 
   // Cuisine sur tablette : un second accès, ouvert au réseau local du restaurant (sans internet), limité à l'écran de cuisine.
-  // Le jeton est conservé : l'adresse de la tablette ne change pas d'un lancement à l'autre. `--lan 0` pour le couper.
+  // Retiré par défaut avec l'écran de cuisine ; `--lan 1` pour le rouvrir.
   let lan: { port: number; token: string } | undefined;
   let kitchenApp: Awaited<ReturnType<typeof buildServer>> | null = null;
   if (lanWanted) {

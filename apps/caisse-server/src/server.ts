@@ -2000,7 +2000,7 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
     return { settings: ctx.settings.update(body(req) as Partial<Settings>, u.id) };
   });
   // ───────────── équipe : comptes, rôles, droits d'accès ─────────────
-  const userRow = (id: string) => ctx.db.get<{ id: string; display_name: string; role: Role; active: number; access: string }>("SELECT id, display_name, role, active, access FROM app_user WHERE id = ?", [id]);
+  const userRow = (id: string) => ctx.db.get<{ id: string; display_name: string; role: Role; active: number; access: string; deleted: number }>("SELECT id, display_name, role, active, access, deleted FROM app_user WHERE id = ?", [id]);
   const publicUser = (r: { id: string; display_name: string; role: string; active: number; access: string }) => ({ id: r.id, name: r.display_name, role: r.role, active: r.active === 1, access: JSON.parse(r.access) as string[], hasPin: true });
   const ROLES: Role[] = ["admin", "manager", "cashier", "kitchen", "accountant"];
   const cleanAccess = (v: unknown, role: Role): ("desktop" | "pwa")[] => {
@@ -2012,7 +2012,7 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
 
   app.get("/api/manager/users", async (req) => {
     guard(req, can.manage);
-    return { users: ctx.db.all<{ id: string; display_name: string; role: string; active: number; access: string }>("SELECT id, display_name, role, active, access FROM app_user ORDER BY active DESC, display_name").map(publicUser) };
+    return { users: ctx.db.all<{ id: string; display_name: string; role: string; active: number; access: string }>("SELECT id, display_name, role, active, access FROM app_user WHERE deleted = 0 ORDER BY active DESC, display_name").map(publicUser) };
   });
   app.post("/api/manager/users", async (req) => {
     const u = guard(req, can.manage);
@@ -2034,7 +2034,7 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
     const u = guard(req, can.manage);
     const id = (req.params as { id: string }).id;
     const cur = userRow(id);
-    if (!cur) throw new HttpError(404, "NOT_FOUND", "Compte introuvable");
+    if (!cur || cur.deleted) throw new HttpError(404, "NOT_FOUND", "Compte introuvable");
     const b = body(req);
     const role = (b.role === undefined ? cur.role : str(b.role, "role")) as Role;
     if (!ROLES.includes(role)) throw new HttpError(400, "BAD_REQUEST", "Rôle inconnu");
@@ -2066,6 +2066,25 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
       else auth.resetFor(id);
     }
     return { user: publicUser(userRow(id)!) };
+  });
+
+  // Suppression d'un membre (administrateur seulement) : la ligne reste pour l'historique (ventes, caisses), mais le compte
+  // disparaît de l'équipe, ne peut plus se connecter, et la suppression part vers le serveur à la prochaine synchronisation.
+  app.post("/api/manager/users/:id/remove", async (req) => {
+    const u = guard(req, can.manage);
+    if (u.role !== "admin") throw new HttpError(403, "FORBIDDEN", "Seul un administrateur supprime un compte");
+    const id = (req.params as { id: string }).id;
+    const cur = userRow(id);
+    if (!cur || cur.deleted) throw new HttpError(404, "NOT_FOUND", "Compte introuvable");
+    if (cur.role === "admin") throw new HttpError(409, "ADMIN_PROTECTED", "Le compte Administrateur ne peut pas être supprimé");
+    if (id === u.id) throw new HttpError(409, "SELF_LOCKOUT", "Vous ne pouvez pas supprimer votre propre compte");
+    if (cur.role === "manager" && cur.active === 1 && activeManagers(id) === 0) throw new HttpError(409, "LAST_MANAGER", "Il doit rester au moins un manager actif avec un accès");
+    ctx.db.transaction(() => {
+      ctx.db.run("UPDATE app_user SET active = 0, access = '[]', deleted = 1 WHERE id = ?", [id]);
+      ctx.db.run("DELETE FROM auth_session WHERE user_id = ?", [id]);
+    });
+    auth.resetFor(id);
+    return { ok: true };
   });
 
   app.get("/api/manager/z", async (req) => {

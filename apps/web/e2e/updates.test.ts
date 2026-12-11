@@ -93,7 +93,7 @@ describe("mises à jour du poste caisse", () => {
     await ctx.close();
   }, 90_000);
 
-  it("pas d'installation pendant qu'une session de caisse est ouverte", async () => {
+  it("le caissier peut lancer la mise à jour, même caisse ouverte", async () => {
     if (!browser) throw new Error("Aucun navigateur disponible");
     const h = { host: `127.0.0.1:${PORT}`, "x-launch-token": TOKEN, "content-type": "application/json" };
     const awa = ((await (await fetch(`${BASE}/api/login`, { method: "POST", headers: h, body: JSON.stringify({ userId: "u-awa", pin: "1111" }) })).json()) as { token: string }).token;
@@ -102,10 +102,16 @@ describe("mises à jour du poste caisse", () => {
     const ctx = await browser.newContext({ viewport: { width: 1366, height: 800 } });
     await ctx.addInitScript(FAKE_IPC);
     const page = await ctx.newPage();
-    await loginManager(page);
-    await page.getByTestId("update-banner").waitFor({ timeout: 15_000 });
-    expect(await page.getByTestId("update-banner").innerText()).toContain("Fermez la caisse d'abord");
-    expect(await page.getByRole("button", { name: "Mettre à jour maintenant" }).isDisabled()).toBe(true);
+    await page.goto(`${BASE}/?t=${TOKEN}`);
+    await page.getByRole("button", { name: /Awa/ }).click();
+    for (const d of "1111") await page.getByRole("button", { name: d, exact: true }).click();
+    await page.getByRole("button", { name: "Entrer" }).click();
+    const banner = page.getByTestId("update-banner");
+    await banner.waitFor({ timeout: 15_000 });
+    expect(await banner.innerText()).toContain("La caisse reste ouverte");
+    await banner.getByRole("button", { name: "Mettre à jour maintenant" }).click();
+    await banner.getByTestId("update-progress").waitFor();
+    expect(await page.evaluate(() => (window as unknown as { __calls: string[] }).__calls)).toContain("install_update");
     await ctx.close();
   }, 60_000);
 });

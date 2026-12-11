@@ -5,7 +5,7 @@ import type { CartLine, CatalogItem, PricedLine } from "@fastfood/core";
 import { api, type Approval, type CatalogResponse, type CustomerInfo, type PriceResponse, type SaleResponse } from "../api";
 import { useApp } from "../App";
 import { CategoryIcon, TINTS, categoryKind } from "../icons";
-import { ding } from "./Kitchen";
+import { ding } from "./Ingredients";
 import { useLive } from "../live";
 import { Btn, DateField, ErrorBanner, Modal, PayLogo, errMsg, fcfa, useApproved } from "../ui";
 import { DiscountDialog, discountAmount, type Discount } from "./DiscountDialog";

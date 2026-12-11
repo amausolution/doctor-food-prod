@@ -224,43 +224,6 @@ class AuthService
         return $out;
     }
 
-    // ───────── Cuisine en ligne : nom + code PIN (comptes de « Équipe ») ─────────
-
-    /** @return list<array{id:string,name:string}> */
-    public function kitchenOperators(): array
-    {
-        return DB::table('staff')->where('role', 'kitchen')->where('active', true)->orderBy('display_name')->get()
-            ->filter(fn ($r) => in_array('pwa', (array) json_decode($r->access, true), true))
-            ->map(fn ($r) => ['id' => $r->id, 'name' => $r->display_name])->values()->all();
-    }
-
-    private function verifyStaffPin(string $pin, ?string $stored): bool
-    {
-        $parts = explode('$', (string) $stored);
-        $ok = count($parts) === 3 && $parts[0] === 'pbkdf2' && ctype_xdigit($parts[1]) && strlen($parts[1]) % 2 === 0;
-        $salt = $ok ? (string) hex2bin($parts[1]) : random_bytes(16);
-        $calc = hash_pbkdf2('sha256', $pin, $salt, 210000, 64, false); // même coût que le compte existe ou non
-        return $ok && hash_equals($parts[2], $calc);
-    }
-
-    /** Compte technique d'un cuisinier de « Équipe » : porte la session en ligne ; créé à la première connexion. */
-    public function kitchenStaffUser(object $staff): User
-    {
-        $user = User::where('staff_id', $staff->id)->first();
-        if ($user === null) {
-            $user = User::create([
-                'username' => 'cuisine-'.substr(sha1($staff->id), 0, 12),
-                'display_name' => $staff->display_name,
-                'role' => Role::Kitchen,
-                'password' => bin2hex(random_bytes(24)), // jamais utilisé : la connexion se fait par PIN ou par lien
-                'staff_id' => $staff->id,
-            ]);
-        }
-        $user->forceFill(['display_name' => $staff->display_name, 'active' => true])->save();
-
-        return $user;
-    }
-
     /** Le compte de « Équipe » derrière une session de cuisine est-il toujours valable (actif, accès PWA) ? */
     public function staffUserValid(User $user): bool
     {
@@ -270,55 +233,6 @@ class AuthService
         $row = DB::table('staff')->where('id', $user->staff_id)->first();
 
         return $row !== null && (bool) $row->active && $row->role === 'kitchen' && in_array('pwa', (array) json_decode($row->access, true), true);
-    }
-
-    /** @return array<string,mixed> */
-    public function kitchenPinLogin(string $staffId, string $pin, string $ip, ?string $userAgent): array
-    {
-        $cfg = config('fastfood.login');
-        $sKey = 'kpin:s:'.$staffId;
-        $iKey = 'kpin:ip:'.$ip;
-        if (RateLimiter::tooManyAttempts($sKey, $cfg['max_per_user']) || RateLimiter::tooManyAttempts($iKey, $cfg['max_per_ip'])) {
-            throw new ApiException(429, 'TOO_MANY_ATTEMPTS', 'Trop de tentatives, réessayez plus tard', ['Retry-After' => (string) max(RateLimiter::availableIn($sKey), RateLimiter::availableIn($iKey))]);
-        }
-        $staff = DB::table('staff')->where('id', $staffId)->first();
-        $eligible = $staff !== null && (bool) $staff->active && $staff->role === 'kitchen' && in_array('pwa', (array) json_decode($staff->access, true), true);
-        $ok = $this->verifyStaffPin($pin, $staff?->pin_hash) && $eligible;
-        if (! $ok) {
-            RateLimiter::hit($sKey, $cfg['window']);
-            RateLimiter::hit($iKey, $cfg['window']);
-            Audit::record('kitchen-pin', 'login.failed', $staffId.' '.$ip);
-            throw new ApiException(401, 'INVALID_CREDENTIALS', 'Code PIN incorrect');
-        }
-        RateLimiter::clear($sKey);
-        $user = $this->kitchenStaffUser($staff);
-        Audit::record($user->username, 'login.ok_kitchen_pin', $ip);
-
-        return $this->issue($user, bin2hex(random_bytes(16)), ['ip' => $ip, 'user_agent' => $userAgent, 'started' => now()]);
-    }
-
-    /** Session de cuisine ouverte avec un lien généré par le gérant (sans identifiant ni mot de passe). */
-    public function kitchenLogin(string $token, string $ip, ?string $userAgent): array
-    {
-        $key = 'kitchen-link:ip:'.$ip;
-        if (RateLimiter::tooManyAttempts($key, 20)) {
-            throw new ApiException(429, 'TOO_MANY_ATTEMPTS', 'Trop de tentatives, réessayez plus tard', ['Retry-After' => (string) RateLimiter::availableIn($key)]);
-        }
-        $parts = explode('.', $token, 2);
-        $link = count($parts) === 2 ? \App\Models\KitchenLink::find($parts[0]) : null;
-        $user = $link ? User::find($link->user_id) : null;
-        if ($link === null || ! hash_equals($link->token_hash, hash('sha256', $parts[1])) || $link->revoked_at !== null || $user === null || ! $user->active || $user->role !== \App\Enums\Role::Kitchen || ! $this->staffUserValid($user)) {
-            RateLimiter::hit($key, 300);
-            Audit::record('kitchen-link', 'kitchen_link.refused', $ip);
-            throw new ApiException(401, 'INVALID_LINK', "Ce lien n'est plus valable : demandez-en un nouveau au gérant");
-        }
-        $link->forceFill(['last_used_at' => now()])->save();
-        $family = bin2hex(random_bytes(16));
-        $out = $this->issue($user, $family, ['ip' => $ip, 'user_agent' => $userAgent, 'started' => now()]);
-        RefreshToken::where('family_id', $family)->update(['kitchen_link_id' => $link->id]);
-        Audit::record($user->username, 'login.ok_kitchen_link', $link->id);
-
-        return $out;
     }
 
     private function findTrust(User $user, string $token): ?TrustedDevice

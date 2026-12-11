@@ -76,7 +76,7 @@ class BackupController extends Controller
         // la configuration saisie par le gérant sur le serveur prime ; à défaut, les réglages publiés par une caisse existante
         $settings = $central !== null ? json_decode($central->payload, true) : ($snap === null ? null : (json_decode($snap->payload, true)['settings'] ?? null));
         $users = \Illuminate\Support\Facades\DB::table('staff')->get()->map(fn ($r) => [
-            'id' => $r->id, 'name' => $r->display_name, 'role' => $r->role, 'pinHash' => $r->pin_hash, 'access' => json_decode($r->access, true), 'active' => (bool) $r->active,
+            'id' => $r->id, 'name' => $r->display_name, 'role' => $r->role, 'pinHash' => $r->pin_hash, 'access' => json_decode($r->access, true), 'active' => (bool) $r->active, 'deleted' => (bool) $r->deleted,
             'updatedAt' => \Illuminate\Support\Carbon::parse($r->updated_at, 'UTC')->utc()->format('Y-m-d\TH:i:s.v\Z'),
         ]);
 

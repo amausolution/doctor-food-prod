@@ -193,7 +193,7 @@ describe("parcours complet de la caisse", () => {
     await page.context().close();
   });
 
-  it("commande téléphonique : client connu, cuisine, bump, puis encaissement à la livraison", async () => {
+  it("commande téléphonique : client connu, puis encaissement à la livraison", async () => {
     const caisse = await newPage();
     await login(caisse, "Awa", "1111");
     await caisse.getByRole("link", { name: "Commande téléphone" }).click();
@@ -208,18 +208,6 @@ describe("parcours complet de la caisse", () => {
     await caisse.getByRole("button", { name: "Cuisine, payer plus tard" }).click();
     await caisse.getByRole("button", { name: "OK" }).click();
 
-    // côté cuisine (autre poste)
-    const kitchen = await newPage();
-    await login(kitchen, "Ibrahima", "3333");
-    await count(kitchen.getByTestId("kitchen-ticket"), 3); // 2 ventes + la commande téléphone
-    const phoneTicket = kitchen.getByTestId("kitchen-ticket").filter({ hasText: "Sonner deux fois" });
-    await containsText(phoneTicket, "Téléphone");
-    await shot(kitchen, "09-cuisine");
-    await phoneTicket.getByRole("button", { name: "Prendre en charge" }).click();
-    await kitchen.getByTestId("kitchen-ticket").filter({ hasText: "Sonner deux fois" }).getByRole("button", { name: "Prête" }).click();
-    await containsText(kitchen.getByRole("complementary", { name: "Prêtes à servir" }), "Sonner deux fois");
-    await shot(kitchen, "10-cuisine-prete");
-
     // encaissement à la livraison
     await caisse.getByRole("link", { name: "Tickets" }).click();
     await visible(caisse.getByTestId("ticket-row").filter({ hasText: "En attente" }));
@@ -231,7 +219,6 @@ describe("parcours complet de la caisse", () => {
     await caisse.getByRole("button", { name: "Valider le paiement" }).click();
     await containsText(caisse.getByTestId("receipt"), "Mamadou Diop");
     await caisse.context().close();
-    await kitchen.context().close();
   });
 
   it("une sortie d'espèces s'enregistre sans validation ; le gérant la valide ensuite", async () => {
@@ -605,7 +592,8 @@ describe("stock et achats à la caisse", () => {
     await page.getByRole("link", { name: "Achats" }).click();
     await count(page.getByRole("link", { name: "Fournisseurs" }), 0); // les comptes fournisseurs restent au gérant
     await page.getByRole("button", { name: "Nouvel achat" }).click();
-    await page.getByLabel("Article 1", { exact: true }).selectOption("bread");
+    await page.getByLabel("Article 1", { exact: true }).fill("pain burger"); // un seul champ : on tape, l'article unique est choisi
+    await page.getByRole("option", { name: /Pain burger/ }).click();
     await page.getByLabel("Quantité 1").fill("20");
     await page.getByLabel("Coût total 1").fill("2000");
     await page.getByRole("button", { name: "Enregistrer l'achat" }).click();

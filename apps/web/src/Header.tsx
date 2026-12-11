@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Logo } from "./logo";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import { Bell, ScrollText, Download, Maximize2, Minimize2, Cloud, Activity, ShoppingBasket, ArrowLeftRight, ChevronDown, ChefHat, ClipboardCheck, Clock, FileText, Inbox, LayoutDashboard, Lock, LogOut, MoreHorizontal, RotateCcw, Package, Phone, Printer, Receipt, ReceiptText, Settings, ShoppingCart, Tablet, Truck, User, UtensilsCrossed, Users, Wallet, X } from "lucide-react";
+import { Bell, ScrollText, Download, Maximize2, Minimize2, Cloud, Activity, ShoppingBasket, ArrowLeftRight, ChevronDown, ClipboardCheck, Clock, FileText, Inbox, LayoutDashboard, Lock, LogOut, MoreHorizontal, RotateCcw, Package, Phone, Printer, Receipt, ReceiptText, Settings, ShoppingCart, Tablet, Truck, User, UtensilsCrossed, Users, Wallet, X } from "lucide-react";
 import { useApp } from "./App";
 import { CloudDialog } from "./pages/Cloud";
 import { useFullscreen } from "./FullscreenToggle";
@@ -50,12 +50,11 @@ export function Header() {
   } else if (caisseOk) {
     links.push({ to: "/caisse", label: "Caisse", end: true });
   }
-  if (state.mode !== "desktop" && role === "kitchen") links.push({ to: "/cuisine", label: "Cuisine" }); // écran de cuisine retiré : seuls d'anciens comptes cuisine y arrivent encore
   if (state.mode !== "desktop" && (role === "manager" || role === "admin" || role === "accountant")) links.push({ to: "/gestion", label: "Gestion" });
 
-  // dans Gestion, le menu de gauche suffit : en haut on ne garde que les retours vers la caisse et la cuisine
+  // dans Gestion, le menu de gauche suffit : en haut on ne garde que le retour vers la caisse
   const inGestion = useLocation().pathname.startsWith("/gestion");
-  const topLinks = inGestion ? links.filter((l) => l.to === "/cuisine" || l.to === "/caisse" || l.to === "/gestion" || l.label === "Prise de commande").map((l) => (l.label === "Prise de commande" ? { ...l, label: "Caisse" } : l)) : links;
+  const topLinks = inGestion ? links.filter((l) => l.to === "/caisse" || l.to === "/gestion" || l.label === "Prise de commande").map((l) => (l.label === "Prise de commande" ? { ...l, label: "Caisse" } : l)) : links;
 
   const item = "flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[14px] font-semibold hover:bg-ground";
 
@@ -145,7 +144,7 @@ export function Header() {
                     <RotateCcw size={18} aria-hidden /> Repartir de zéro (production)
                   </button>
                 )}
-                {(role === "manager" || role === "admin") && inDesktopApp() && (
+                {inDesktopApp() && (
                   <button role="menuitem" className={item} onClick={() => (setMenu(false), setDialog("update"))}>
                     <Download size={18} aria-hidden /> Version et mises à jour
                   </button>
@@ -237,7 +236,6 @@ function mobileItems(state: ReturnType<typeof useApp>["state"]): NavItem[] {
       ...(remote ? [{ to: "/gestion/compte", label: "Mon compte", icon: User }] : []),
     );
   }
-  if (state.mode !== "desktop" && role === "kitchen") items.push({ to: "/cuisine", label: "Cuisine", icon: ChefHat, main: true });
   return items;
 }
 

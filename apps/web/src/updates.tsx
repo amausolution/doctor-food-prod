@@ -80,7 +80,7 @@ function Bar({ p }: { p: Progress }) {
   );
 }
 
-/** Contenu commun : nouveautés, bouton d'installation (bloqué tant qu'une session de caisse est ouverte), progression, erreur. */
+/** Contenu commun : nouveautés, bouton d'installation (accessible à tous, même caisse ouverte : la session reprend après le redémarrage), progression, erreur. */
 function Offer({ u, session }: { u: ReturnType<typeof useUpdate>; session: boolean }) {
   const busy = u.progress !== null && u.progress.phase !== "error";
   return (
@@ -91,9 +91,9 @@ function Offer({ u, session }: { u: ReturnType<typeof useUpdate>; session: boole
         <Bar p={u.progress!} />
       ) : (
         <>
-          {session && <p className="text-sm font-semibold">Fermez la caisse d'abord : la mise à jour redémarre l'application et ne doit pas couper une vente.</p>}
+          {session && <p className="text-sm">L'application va redémarrer : terminez la vente en cours avant de lancer la mise à jour. La caisse reste ouverte.</p>}
           {u.progress?.phase === "error" && <p className="text-sm text-red-700">{u.progress.error} L'ancienne version continue de fonctionner.</p>}
-          <Btn tone="primary" className="!py-2" disabled={session} onClick={() => void u.install()}>
+          <Btn tone="primary" className="!py-2" onClick={() => void u.install()}>
             <Download size={16} aria-hidden className="mr-2 inline" /> Mettre à jour maintenant
           </Btn>
         </>
@@ -102,12 +102,12 @@ function Offer({ u, session }: { u: ReturnType<typeof useUpdate>; session: boole
   );
 }
 
-/** Bandeau sous l'en-tête pour le gérant : visible seulement dans le programme Windows, quand une version plus récente existe. */
+/** Bandeau sous l'en-tête pour tous les comptes (caissier compris) : visible seulement dans le programme Windows, quand une version plus récente existe. */
 export function UpdateBanner() {
   const { state } = useApp();
   const u = useUpdate(true);
   const [later, setLater] = useState<string | null>(() => sessionStorage.getItem("fa-update-later"));
-  if (!inDesktopApp() || !state || !["manager", "admin"].includes(state.user.role) || !u.found || later === u.found.version) return null;
+  if (!inDesktopApp() || !state || !u.found || later === u.found.version) return null;
   const busy = u.progress !== null && u.progress.phase !== "error";
   return (
     <div role="status" data-testid="update-banner" className="bg-sky-100 px-4 py-3 text-sky-950">

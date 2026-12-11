@@ -3,7 +3,7 @@ import { Bell, CircleAlert, CircleCheck, TriangleAlert } from "lucide-react";
 import { Link } from "react-router-dom";
 import { api } from "./api";
 import { useLive } from "./live";
-import { ding } from "./pages/Kitchen";
+import { ding } from "./pages/Ingredients";
 
 interface Notice {
   id: string;

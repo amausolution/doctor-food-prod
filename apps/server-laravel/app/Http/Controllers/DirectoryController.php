@@ -40,7 +40,7 @@ class DirectoryController extends Controller
 
     public function staff(): JsonResponse
     {
-        return response()->json(['users' => DB::table('staff')->orderByDesc('active')->orderBy('display_name')->get()->map(fn ($r) => self::view($r))]);
+        return response()->json(['users' => DB::table('staff')->where('deleted', false)->orderByDesc('active')->orderBy('display_name')->get()->map(fn ($r) => self::view($r))]);
     }
 
     private function access(mixed $v, string $role): array
@@ -80,7 +80,7 @@ class DirectoryController extends Controller
     public function updateStaff(Request $request, string $id): JsonResponse
     {
         $row = DB::table('staff')->where('id', $id)->first();
-        if ($row === null) {
+        if ($row === null || (bool) $row->deleted) {
             throw new ApiException(404, 'NOT_FOUND', 'Compte inconnu');
         }
         $b = $this->body($request);
@@ -113,7 +113,34 @@ class DirectoryController extends Controller
     }
 
     /**
-     * Poste caisse → serveur : comptes créés ou modifiés sur le PC. Le plus récent gagne (updatedAt) ; le serveur ne supprime jamais.
+     * Suppression d'un membre (administrateur seulement). La ligne reste marquée « supprimée » : elle disparaît de l'équipe,
+     * ne se connecte plus nulle part, et les caisses l'appliquent à leur prochaine synchronisation (une caisse ne peut pas la faire revivre).
+     */
+    public function removeStaff(Request $request, string $id): JsonResponse
+    {
+        if ($request->user()->role->value !== 'admin') {
+            throw new ApiException(403, 'FORBIDDEN', 'Seul un administrateur supprime un compte');
+        }
+        $row = DB::table('staff')->where('id', $id)->first();
+        if ($row === null || (bool) $row->deleted) {
+            throw new ApiException(404, 'NOT_FOUND', 'Compte inconnu');
+        }
+        if ($row->role === 'admin') {
+            throw new ApiException(409, 'ADMIN_PROTECTED', 'Le compte Administrateur ne peut pas être supprimé');
+        }
+        $last = \Illuminate\Support\Carbon::parse($row->updated_at, 'UTC')->addSecond();
+        DB::transaction(function () use ($id, $last): void {
+            DB::table('staff')->where('id', $id)->update(['active' => false, 'deleted' => true, 'access' => '[]', 'updated_at' => now()->greaterThan($last) ? now() : $last]);
+            // session en ligne éventuelle liée à ce membre : coupée
+            \App\Models\User::where('staff_id', $id)->get()->each(fn ($u) => $u->tokens()->delete());
+        });
+        Audit::record($request->user()->username, 'staff.remove', $id);
+
+        return response()->json(['ok' => true]);
+    }
+
+    /**
+     * Poste caisse → serveur : comptes créés ou modifiés sur le PC. Le plus récent gagne (updatedAt) ; un compte supprimé ne revient jamais.
      * Un compte reçu garde l'horodatage du poste : le renvoyer au poste ne provoque pas d'aller-retour.
      */
     public function pushStaff(Request $request): JsonResponse
@@ -132,10 +159,13 @@ class DirectoryController extends Controller
             }
             $at = \Illuminate\Support\Carbon::parse($u['updatedAt'])->utc();
             $cur = DB::table('staff')->where('id', $u['id'])->first();
+            if ($cur !== null && (bool) $cur->deleted) {
+                continue; // supprimé en ligne : définitif
+            }
             if ($cur !== null && \Illuminate\Support\Carbon::parse($cur->updated_at, 'UTC')->gte($at->copy()->startOfSecond())) { // à la seconde : le serveur ne garde pas les millisecondes
                 continue;
             }
-            $row = ['display_name' => mb_substr(trim($u['name']), 0, 150), 'role' => $u['role'], 'pin_hash' => $u['pinHash'], 'access' => json_encode(array_values(array_filter((array) ($u['access'] ?? []), fn ($x) => $x === 'desktop' || $x === 'pwa'))), 'active' => (bool) ($u['active'] ?? true), 'updated_at' => $at];
+            $row = ['display_name' => mb_substr(trim($u['name']), 0, 150), 'role' => $u['role'], 'pin_hash' => $u['pinHash'], 'access' => json_encode(array_values(array_filter((array) ($u['access'] ?? []), fn ($x) => $x === 'desktop' || $x === 'pwa'))), 'active' => (bool) ($u['active'] ?? true) && ($u['deleted'] ?? false) !== true, 'deleted' => ($u['deleted'] ?? false) === true, 'updated_at' => $at];
             if ($cur === null) {
                 DB::table('staff')->insert($row + ['id' => $u['id'], 'created_at' => $at]);
             } else {

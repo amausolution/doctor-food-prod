@@ -97,23 +97,6 @@ export async function remoteLogin(username: string, password: string, totp?: str
   if (r.status === 403 && r.data?.error?.code === "TOTP_ENROLLMENT_REQUIRED") return { kind: "enroll", setupToken: r.data.error.setupToken };
   throw fail(r);
 }
-/** Tablette de cuisine : échange le lien généré par le gérant contre une session (sans mot de passe). */
-export async function remoteKitchenLink(token: string): Promise<void> {
-  const r = await raw("/auth/kitchen-link", { method: "POST", body: { token } });
-  if (r.status !== 200) throw fail(r);
-  store(r.data);
-}
-/** Cuisine : la liste des cuisiniers (noms seulement), puis connexion par nom + code PIN. */
-export async function remoteKitchenOperators(): Promise<{ id: string; name: string }[]> {
-  const r = await raw("/auth/kitchen-operators");
-  if (r.status !== 200) throw fail(r);
-  return r.data.operators;
-}
-export async function remoteKitchenPin(staffId: string, pin: string): Promise<void> {
-  const r = await raw("/auth/kitchen-pin", { method: "POST", body: { staffId, pin } });
-  if (r.status !== 200) throw fail(r);
-  store(r.data);
-}
 export async function remoteEnrollStart(setupToken: string): Promise<{ secret: string; uri: string }> {
   const r = await raw("/auth/totp/setup", { method: "POST", body: {}, token: setupToken });
   if (r.status !== 200) throw fail(r);
@@ -297,15 +280,15 @@ export async function remoteApi(path: string, init: { method?: string; body?: un
   const q = new URLSearchParams(qs);
   if (p === "/logout") return { ok: true };
   // Administration des appareils (admin seulement, c'est le serveur qui contrôle) : code d'appairage, liste, retrait
-  if (p === "/admin/users" || p === "/admin/kitchen-links" || /^\/admin\/kitchen-links\/[a-f0-9]{32}\/revoke$/.test(p) || p === "/admin/sessions" || p === "/admin/sessions/revoke-all" || /^\/admin\/(users\/[a-f0-9]{32}\/active|sessions\/[a-f0-9]{32}\/(revoke|untrust))$/.test(p) || p === "/admin/devices" || p === "/admin/devices/pairing-code" || /^\/admin\/devices\/[a-f0-9]{32}\/revoke$/.test(p)) {
+  if (p === "/admin/users" || p === "/admin/sessions" || p === "/admin/sessions/revoke-all" || /^\/admin\/(users\/[a-f0-9]{32}\/active|sessions\/[a-f0-9]{32}\/(revoke|untrust))$/.test(p) || p === "/admin/devices" || p === "/admin/devices/pairing-code" || /^\/admin\/devices\/[a-f0-9]{32}\/revoke$/.test(p)) {
     const r = await authed(p, { method, ...(init.body !== undefined ? { body: init.body } : {}) });
     if (r.status >= 400) throw fail(r);
     return r.data;
   }
   // Annuaire central (admin et gérant) : comptes du personnel et configuration créés ICI, récupérés ensuite par les postes caisse
-  if (p === "/manager/users" || /^\/manager\/users\/[A-Za-z0-9_-]{1,64}$/.test(p) || p === "/manager/settings") {
+  if (p === "/manager/users" || /^\/manager\/users\/[A-Za-z0-9_-]{1,64}(\/remove)?$/.test(p) || p === "/manager/settings") {
     const staffId = p.split("/")[3];
-    const path = p === "/manager/settings" ? "/admin/config" : p === "/manager/users" ? "/admin/staff" : `/admin/staff/${staffId}`;
+    const path = p === "/manager/settings" ? "/admin/config" : p === "/manager/users" ? "/admin/staff" : `/admin/staff/${staffId}${p.endsWith("/remove") ? "/remove" : ""}`;
     if (p === "/manager/settings") {
       if (method === "GET") {
         const r = await authed(path, {});

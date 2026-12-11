@@ -10,7 +10,7 @@ import { Order } from "./Order";
 import { Closing, type CloseResult } from "./Closing";
 import { Opening } from "./Opening";
 import { Tickets } from "./Tickets";
-import { IngredientsList, type Ingredient } from "./Kitchen";
+import { IngredientsList, type Ingredient } from "./Ingredients";
 import { PurchasesPage, useLoad } from "./Monitor";
 
 export function Caisse() {

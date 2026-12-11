@@ -100,4 +100,21 @@ describe("annuaire commun poste ↔ serveur (deux sens, le plus récent gagne)",
     expect(applyDirectory(ctx, { ...dir, users: [saved] }).users).toBe(0);
     ctx.db.close();
   });
+
+  it("suppression : faite en ligne, elle s'applique au poste (même face à une modif locale) ; faite au poste, elle part au serveur", () => {
+    const ctx = fresh();
+    const awa = user("srv-awa", "Awa", "cashier", "1111", at(1));
+    const moussa = user("srv-moussa", "Moussa", "cashier", "2222", at(1));
+    applyDirectory(ctx, { users: [awa, moussa], config: null, configUpdatedAt: null }, { force: true });
+    ctx.db.run("UPDATE app_user SET display_name = 'Awa D.' WHERE id = 'srv-awa'"); // modif locale plus récente
+    expect(applyDirectory(ctx, { users: [{ ...awa, active: false, deleted: true, updatedAt: at(2) }, moussa], config: null, configUpdatedAt: null }).users).toBe(1);
+    expect(ctx.db.get("SELECT active, deleted, access FROM app_user WHERE id = 'srv-awa'")).toEqual({ active: 0, deleted: 1, access: "[]" });
+    // supprimé au poste : part avec deleted
+    ctx.db.run("UPDATE app_user SET active = 0, access = '[]', deleted = 1 WHERE id = 'srv-moussa'");
+    const out = staffToPush(ctx, { users: [{ ...awa, active: false, deleted: true, updatedAt: at(2) }, moussa], config: null, configUpdatedAt: null });
+    expect(out.find((u) => u.id === "srv-moussa")).toMatchObject({ deleted: true, active: false });
+    // un serveur plus récent ne le fait pas revivre
+    expect(applyDirectory(ctx, { users: [{ ...moussa, updatedAt: "2099-01-01T00:00:00.000Z" }], config: null, configUpdatedAt: null }).users).toBe(0);
+    expect(ctx.db.get<{ deleted: number }>("SELECT deleted FROM app_user WHERE id = 'srv-moussa'")!.deleted).toBe(1);
+  });
 });

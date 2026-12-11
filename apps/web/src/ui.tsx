@@ -1,6 +1,6 @@
 import { NO_DATA } from "./remote";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import { CalendarDays, Clock, Info, Minus, Plus, X } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useId, useState, type ReactNode } from "react";
+import { CalendarDays, ChevronDown, Clock, Info, Minus, Plus, X } from "lucide-react";
 import { ticketBlocks } from "@fastfood/core";
 import { ApiError, api, type Approval, type Operator } from "./api";
 
@@ -508,46 +508,71 @@ export function Pager({ page, size, total, onPage, className = "" }: { page: num
 
 const fold = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 /**
- * Choix d'un article dans une longue liste : on tape quelques lettres (sans accents ni majuscules), la liste se réduit ;
- * s'il ne reste qu'un article, il est choisi tout seul. L'article déjà choisi reste toujours dans la liste.
+ * Choix d'un article dans une longue liste : UN seul champ. On clique ou on tape quelques lettres (sans accents ni majuscules) :
+ * la liste filtrée s'ouvre dessous ; ↑/↓ puis Entrée, ou un clic, choisissent. S'il ne reste qu'un article, il est choisi tout seul.
  */
-export function ItemPicker({ items, value, onChange, label, searchLabel = "Recherche", placeholder = "Choisir un article…", className = FIELD }: { items: { id: string; name: string; hint?: string }[]; value: string; onChange: (id: string) => void; label: string; searchLabel?: string; placeholder?: string | null; className?: string }) {
+export function ItemPicker({ items, value, onChange, label, placeholder = "Choisir un article…", className = FIELD }: { items: { id: string; name: string; hint?: string }[]; value: string; onChange: (id: string) => void; label: string; searchLabel?: string; placeholder?: string | null; className?: string }) {
   const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const [hi, setHi] = useState(0);
+  const listId = useId();
   const needle = fold(q.trim());
-  const shown = needle ? items.filter((i) => fold(i.name).includes(needle) || i.id === value) : items;
-  const matches = needle ? items.filter((i) => fold(i.name).includes(needle)) : [];
+  const shown = needle ? items.filter((i) => fold(i.name).includes(needle)) : items;
+  const cur = items.find((i) => i.id === value);
+  const text = (i: { name: string; hint?: string }) => `${i.name}${i.hint ? ` (${i.hint})` : ""}`;
   // la liste des articles peut arriver après la saisie : on choisit aussi l'unique article trouvé à ce moment-là
-  const only = matches.length === 1 ? matches[0]!.id : null;
+  const only = needle && shown.length === 1 ? shown[0]!.id : null;
   useEffect(() => {
     if (only && only !== value) onChange(only);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [only, items.length]);
+  const choose = (id: string) => {
+    onChange(id);
+    setQ("");
+    setOpen(false);
+  };
   return (
-    <div className="flex w-full flex-col gap-1.5">
+    <div className="relative w-full">
       <input
-        type="search"
-        aria-label={searchLabel}
-        placeholder="Rechercher un article…"
-        className={className}
-        value={q}
-        onChange={(e) => {
-          const v = e.target.value;
-          setQ(v);
-          const n = fold(v.trim());
-          const m = n ? items.filter((i) => fold(i.name).includes(n)) : [];
-          if (m.length === 1 && m[0]!.id !== value) onChange(m[0]!.id);
+        role="combobox"
+        aria-label={label}
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        data-value={value}
+        autoComplete="off"
+        placeholder={cur ? text(cur) : (placeholder ?? "Rechercher un article…")}
+        className={`${className} pr-9`}
+        value={open ? q : cur ? text(cur) : ""}
+        onFocus={() => (setOpen(true), setQ(""), setHi(0))}
+        onBlur={() => setOpen(false)}
+        onChange={(e) => (setQ(e.target.value), setOpen(true), setHi(0))}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown") (e.preventDefault(), setOpen(true), setHi((h) => Math.min(h + 1, shown.length - 1)));
+          else if (e.key === "ArrowUp") (e.preventDefault(), setHi((h) => Math.max(h - 1, 0)));
+          else if (e.key === "Enter" && open && shown[hi]) (e.preventDefault(), choose(shown[hi]!.id));
+          else if (e.key === "Escape") setOpen(false);
         }}
       />
-      <select aria-label={label} className={className} value={value} onChange={(e) => onChange(e.target.value)}>
-        {placeholder !== null && <option value="">{needle ? `${matches.length} article${matches.length > 1 ? "s" : ""} trouvé${matches.length > 1 ? "s" : ""}` : placeholder}</option>}
-        {shown.map((i) => (
-          <option key={i.id} value={i.id}>
-            {i.name}
-            {i.hint ? ` (${i.hint})` : ""}
-          </option>
-        ))}
-      </select>
-      {needle && matches.length === 0 && <span className="text-xs text-amber-700">Aucun article ne correspond à « {q.trim()} ».</span>}
+      <ChevronDown size={18} aria-hidden className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-stone-500" />
+      {open && (
+        <ul id={listId} role="listbox" className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-auto rounded-xl border border-stone-200 bg-white py-1 shadow-lg">
+          {shown.map((i, n) => (
+            <li
+              key={i.id}
+              role="option"
+              aria-selected={i.id === value}
+              onMouseDown={(e) => e.preventDefault()}
+              onMouseEnter={() => setHi(n)}
+              onClick={() => choose(i.id)}
+              className={`cursor-pointer px-3 py-2.5 text-[15px] ${n === hi ? "bg-stone-100" : ""} ${i.id === value ? "font-semibold" : ""}`}
+            >
+              {text(i)}
+            </li>
+          ))}
+          {shown.length === 0 && <li className="px-3 py-2.5 text-sm text-amber-700">Aucun article ne correspond à « {q.trim()} ».</li>}
+        </ul>
+      )}
     </div>
   );
 }

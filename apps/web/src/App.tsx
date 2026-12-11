@@ -6,15 +6,14 @@ import { ApiError, api, session, type AppState, type Operator } from "./api";
 import { ApprovalProvider, Avatar, Btn, ErrorBanner, Numpad, PinDots, PoweredBy, errMsg } from "./ui";
 import { BottomNav, Header } from "./Header";
 import { Caisse } from "./pages/Caisse";
-import { Kitchen } from "./pages/Kitchen";
 import { Manager } from "./pages/Manager";
 import { SetupWizard } from "./pages/Setup";
 import { FullscreenButton } from "./FullscreenToggle";
 import { inDesktopApp, quitApp } from "./fullscreen";
 import { LinkExpired } from "./pages/LinkExpired";
-import { KitchenLinkEntry, KitchenPinLogin, RemoteBanner, RemoteLogin } from "./pages/Remote";
+import { RemoteBanner, RemoteLogin } from "./pages/Remote";
 import { UpdateBanner } from "./updates";
-import { remoteConfig, remoteKitchenLink, remoteSignOut, remoteSignedIn, remoteUser } from "./remote";
+import { remoteConfig, remoteSignOut, remoteSignedIn } from "./remote";
 
 interface AppCtx {
   state: AppState;
@@ -30,8 +29,8 @@ export const useApp = () => {
   return c;
 };
 
-const HOME: Record<string, string> = { cashier: "/caisse", kitchen: "/cuisine", manager: "/gestion", admin: "/gestion", accountant: "/gestion" };
-const homeFor = (mode: string, role: string) => (mode === "remote" ? (role === "kitchen" ? "/cuisine" : "/gestion") : mode === "desktop" ? "/caisse" : HOME[role] ?? "/caisse");
+const HOME: Record<string, string> = { cashier: "/caisse", manager: "/gestion", admin: "/gestion", accountant: "/gestion" };
+const homeFor = (mode: string, role: string) => (mode === "remote" ? "/gestion" : mode === "desktop" ? "/caisse" : HOME[role] ?? "/caisse");
 
 function Shell() {
   const [state, setState] = useState<AppState | null>(null);
@@ -139,33 +138,12 @@ function Shell() {
   if (expired) return <LinkExpired />;
   if (!checked || !setup) return <div className="p-8 text-stone-500">Chargement…</div>;
   if (setup.needed) return <SetupWizard canRestore={setup.canRestore} onDone={() => setSetup({ needed: false, canRestore: false })} />;
-  // tablette de cuisine : le lien généré par le gérant ouvre directement l'écran de cuisine, sans identifiant
-  const kitchenLink = remoteConfig() ? /^#\/k\/([A-Za-z0-9._-]{10,200})$/.exec(location.hash)?.[1] : undefined;
-  if (kitchenLink)
-    return (
-      <KitchenLinkEntry
-        token={kitchenLink}
-        onDone={async () => {
-          await refresh();
-          nav("/cuisine", { replace: true });
-        }}
-      />
-    );
-  if (!state && remoteConfig() && location.hash.startsWith("#/cuisine"))
-    return (
-      <KitchenPinLogin
-        onDone={async () => {
-          await refresh();
-          nav("/cuisine", { replace: true });
-        }}
-      />
-    );
   if (!state && remoteConfig())
     return (
       <RemoteLogin
         onDone={async () => {
           await refresh();
-          nav(remoteUser()?.role === "kitchen" ? "/cuisine" : "/gestion");
+          nav("/gestion");
         }}
       />
     );
@@ -186,15 +164,30 @@ function Shell() {
       <ApprovalProvider>
         <div className="flex h-full flex-col">
           <Header />
-          {state.mode === "remote" && role !== "kitchen" && <RemoteBanner />}
+          {state.mode === "remote" && <RemoteBanner />}
           {state.mode !== "remote" && <UpdateBanner />}
           <PullToRefresh>
             <Routes>
               {/* chaque application n'expose que ses écrans : le poste caisse n'a ni cuisine ni gestion, la PWA n'a pas de caisse */}
               {state.mode !== "pwa" && state.mode !== "remote" && ["cashier", "manager", "admin"].includes(role) && <Route path="/caisse/*" element={<Caisse />} />}
-              {state.mode !== "desktop" && (state.mode !== "remote" || role === "kitchen") && role !== "accountant" && <Route path="/cuisine" element={<Kitchen />} />}
               {state.mode !== "desktop" && ["manager", "admin", "accountant"].includes(role) && <Route path="/gestion/*" element={<Manager />} />}
-              <Route path="*" element={<Navigate to={homeFor(state.mode, role)} replace />} />
+              {role === "kitchen" || (state.mode === "pwa" && role === "cashier") ? (
+                // l'écran de cuisine est retiré : un ancien compte cuisine n'a plus d'écran (pas de redirection en boucle)
+                <Route
+                  path="*"
+                  element={
+                    <div data-testid="no-screen" className="mx-auto max-w-md space-y-3 p-6 text-center">
+                      <p className="font-semibold">Ce compte n'a pas d'écran dans cette application.</p>
+                      <p className="text-sm text-stone-600">Demandez à l'administrateur de changer son rôle dans « Équipe ».</p>
+                      <button type="button" className="font-semibold underline" onClick={() => void logout()}>
+                        Se déconnecter
+                      </button>
+                    </div>
+                  }
+                />
+              ) : (
+                <Route path="*" element={<Navigate to={homeFor(state.mode, role)} replace />} />
+              )}
             </Routes>
           </PullToRefresh>
           <BottomNav />

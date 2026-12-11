@@ -182,7 +182,8 @@ describe.skipIf(!hasPhp)("PWA du gérant à distance (e2e)", () => {
     expect(recu?.minQty).toBe(500);
     // réception de marchandises saisie EN LIGNE : le stock en ligne monte aussitôt (calculé par le serveur), la caisse reçoit l'entrée
     await page.getByRole("button", { name: "Réception de marchandises" }).click();
-    await page.getByLabel("Article").selectOption({ label: "Sauce piquante (g)" });
+    await page.getByLabel("Article").fill("sauce piq");
+    await page.getByRole("option", { name: "Sauce piquante (g)" }).click();
     await page.getByLabel("Quantité reçue (en unité de base)").fill("1000");
     await page.getByLabel("Coût total payé (FCFA)").fill("2000");
     await page.getByLabel("Date limite (DLC)").fill("2099-05-31");

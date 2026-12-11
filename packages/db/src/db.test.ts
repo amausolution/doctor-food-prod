@@ -58,7 +58,7 @@ beforeEach(setup);
 describe("migrations", () => {
   it("s'appliquent une fois et sont rejouables", () => {
     const fresh = openNodeSqlite();
-    expect(migrate(fresh, migrations)).toEqual(Array.from({ length: 26 }, (_, i) => i + 1));
+    expect(migrate(fresh, migrations)).toEqual(Array.from({ length: 27 }, (_, i) => i + 1));
     expect(migrate(fresh, migrations)).toEqual([]);
   });
   it("détectent une migration modifiée après application", () => {

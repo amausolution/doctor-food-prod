@@ -99,4 +99,32 @@ class DirectoryTest extends TestCase
         $this->postJson('/admin/staff', ['name' => 'Awa', 'role' => 'cashier', 'pin' => '1111'], $m)->assertCreated();
         $this->postJson('/admin/staff', ['name' => 'Boss', 'role' => 'manager', 'pin' => '1111'], $m)->assertStatus(403);
     }
+
+    public function test_the_admin_deletes_a_staff_member_and_registers_cannot_bring_it_back(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $admin = $this->adminHeaders();
+        $d = $this->pairedDevice('pos', $admin);
+        $id = $this->postJson('/admin/staff', ['name' => 'Awa', 'role' => 'cashier', 'pin' => '1111'], $admin)->assertCreated()->json('id');
+        // un gérant ne supprime pas
+        $this->makeUser('fatou', 'manager');
+        $m = $this->bearer($this->enrollAndLogin('fatou', self::PASS, '10.0.0.8')['login']['accessToken']);
+        $this->postJson('/admin/staff/'.$id.'/remove', [], $m)->assertStatus(403);
+
+        $this->postJson('/admin/staff/'.$id.'/remove', [], $admin)->assertOk();
+        $this->assertNotContains($id, collect($this->getJson('/admin/staff', $admin)->json('users'))->pluck('id')->all());
+        $this->putJson('/admin/staff/'.$id, ['active' => true], $admin)->assertStatus(404);
+        $this->postJson('/admin/staff/'.$id.'/remove', [], $admin)->assertStatus(404);
+        // la caisse reçoit la suppression
+        $awa = collect($this->getJson('/sync/config', $d['headers'])->json('users'))->firstWhere('id', $id);
+        $this->assertTrue($awa['deleted']);
+        $this->assertFalse($awa['active']);
+        // une caisse en retard (même « plus récente ») ne le fait pas revivre
+        $this->putJson('/sync/staff', ['users' => [['id' => $id, 'name' => 'Awa', 'role' => 'cashier', 'pinHash' => $awa['pinHash'], 'access' => ['desktop'], 'active' => true, 'updatedAt' => '2099-01-01T00:00:00.000Z']]], $d['headers'])->assertOk()->assertJsonPath('applied', 0);
+        $this->assertNotContains($id, collect($this->getJson('/admin/staff', $admin)->json('users'))->pluck('id')->all());
+        // suppression faite au poste : elle monte au serveur
+        $pin = 'pbkdf2$'.str_repeat('a', 32).'$'.str_repeat('b', 64);
+        $this->putJson('/sync/staff', ['users' => [['id' => 'u-moussa', 'name' => 'Moussa', 'role' => 'cashier', 'pinHash' => $pin, 'access' => [], 'active' => false, 'deleted' => true, 'updatedAt' => '2030-01-01T10:00:00.000Z']]], $d['headers'])->assertOk();
+        $this->assertNotContains('u-moussa', collect($this->getJson('/admin/staff', $admin)->json('users'))->pluck('id')->all());
+    }
 }

@@ -155,19 +155,11 @@ describe("PWA gérant", () => {
     await mgr.getByRole("link", { name: "Stock" }).click();
     await containsText(mgr.getByTestId("stock-bread"), "99"); // 100 − 1 burger vendu au poste caisse
 
-    // cuisine, dans la PWA
+    // l'écran de cuisine est retiré : un ancien compte cuisine n'a plus d'écran (sans boucle de redirection)
     const kitchen = await open(PWA);
     await login(kitchen, "Ibrahima", "3333");
-    await visible(kitchen.getByTestId("kitchen-ticket"));
-    await containsText(kitchen.getByTestId("kitchen-ticket").first(), "Hamburger");
-    await count(kitchen.getByRole("link", { name: "Gestion" }), 0); // la cuisine ne voit pas la gestion
-    await kitchen.goto(`${PWA}/gestion`);
-    await eventually(async () => expect(new URL(kitchen.url()).pathname).toBe("/cuisine"));
-    await shot(kitchen, "32-pwa-cuisine");
-    await kitchen.getByRole("button", { name: "Prendre en charge" }).click();
-    await kitchen.getByRole("button", { name: "Prête" }).click();
-    await kitchen.getByRole("button", { name: "Remise au client" }).click();
-    await count(kitchen.getByTestId("kitchen-ticket"), 0);
+    await visible(kitchen.getByTestId("no-screen"));
+    await count(kitchen.getByRole("link", { name: "Gestion" }), 0);
     await till.context().close();
     await mgr.context().close();
     await kitchen.context().close();
@@ -195,7 +187,8 @@ describe("PWA gérant", () => {
     // stock : réception de marchandises
     await mgr.getByRole("link", { name: "Stock" }).click();
     await mgr.getByRole("button", { name: "Réception de marchandises" }).click();
-    await mgr.getByLabel("Article").selectOption({ label: "Pain burger (pc)" });
+    await mgr.getByLabel("Article").fill("pain bur");
+    await mgr.getByRole("option", { name: "Pain burger (pc)" }).click();
     await mgr.getByLabel("Quantité reçue (en unité de base)").fill("50");
     await mgr.getByLabel("Coût total payé (FCFA)").fill("5000");
     await mgr.getByRole("button", { name: "Enregistrer la réception" }).click();
@@ -250,7 +243,7 @@ describe("PWA sur téléphone", () => {
       });
       expect(r, where).toEqual({ page: true, main: true, bad: [] });
     };
-    for (const route of ["/gestion", "/gestion/direct", "/gestion/sessions", "/gestion/tickets", "/gestion/achats", "/gestion/stock", "/gestion/menu", "/gestion/equipe", "/gestion/fermetures", "/gestion/z", "/gestion/mobile", "/gestion/reglages", "/cuisine"]) {
+    for (const route of ["/gestion", "/gestion/direct", "/gestion/sessions", "/gestion/tickets", "/gestion/achats", "/gestion/stock", "/gestion/menu", "/gestion/equipe", "/gestion/fermetures", "/gestion/z", "/gestion/mobile", "/gestion/reglages"]) {
       await page.evaluate((x) => (history.pushState(null, "", x), dispatchEvent(new PopStateEvent("popstate"))), route);
       await page.waitForTimeout(350);
       await noXScroll(page, route);
@@ -294,15 +287,6 @@ describe("PWA sur téléphone", () => {
     expect(await again.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     await ctx2.close();
 
-    // la cuisine sur tablette ou téléphone : colonnes empilées
-    const k = await browser.newContext(phone);
-    const kp = await k.newPage();
-    await kp.goto(`${PWA}/?t=${TOKEN}`);
-    await login(kp, "Ibrahima", "3333");
-    await visible(kp.getByRole("region", { name: "Nouvelles" }));
-    expect(await kp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
-    await shot(kp, "36-pwa-telephone-cuisine");
-    await k.close();
   });
 });
 
@@ -353,11 +337,11 @@ describe("suivi du gérant dans la PWA", () => {
     await m.getByRole("dialog", { name: "Plus" }).getByRole("link", { name: "Achats" }).click();
     await m.getByRole("button", { name: "Nouvel achat" }).click();
     // recherche de l'article : en majuscules et sans accents, il est choisi tout seul quand il est le seul à correspondre
-    await m.getByLabel("Recherche ligne 1").fill(item.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase());
+    await m.getByLabel("Article 1", { exact: true }).fill(item.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase());
     const others = ctx.stock.listItems().filter((i) => i.id !== item.id && i.name.toLowerCase().includes(item.name.toLowerCase())).length;
-    if (others === 0) await eventually(async () => expect(await m.getByLabel("Article 1").inputValue()).toBe(item.id));
-    else await m.getByLabel("Article 1").selectOption(item.id); // plusieurs articles correspondent : on choisit dans la liste réduite
-    expect(await m.getByLabel("Article 1").locator("option").count()).toBe(others + 2); // la liste ne garde que les articles trouvés (+ la ligne d'en-tête)
+    expect(await m.getByRole("option").count()).toBe(others + 1); // la liste ne garde que les articles trouvés
+    if (others === 0) await eventually(async () => expect(await m.getByLabel("Article 1", { exact: true }).getAttribute("data-value")).toBe(item.id));
+    else await m.getByRole("option", { name: new RegExp(`^${item.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }).first().click(); // plusieurs articles correspondent : on choisit dans la liste réduite
     await m.getByLabel("Quantité 1").fill("100");
     await m.getByLabel("Coût total 1").fill("3000");
     await m.getByLabel("Bon de livraison").fill("BL-E2E");

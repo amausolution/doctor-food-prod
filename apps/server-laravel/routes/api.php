@@ -9,7 +9,6 @@ use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\DirectoryController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\HealthController;
-use App\Http\Controllers\KitchenLinkController;
 use App\Http\Controllers\RemoteController;
 use App\Http\Controllers\SyncController;
 use Illuminate\Support\Facades\Route;
@@ -19,9 +18,6 @@ Route::get('/health', HealthController::class);
 
 // Connexion PWA
 Route::post('/auth/login', [AuthController::class, 'login']);
-Route::post('/auth/kitchen-link', [KitchenLinkController::class, 'exchange']);
-Route::get('/auth/kitchen-operators', [KitchenLinkController::class, 'operators']);
-Route::post('/auth/kitchen-pin', [KitchenLinkController::class, 'pinLogin']);
 Route::post('/auth/refresh', [AuthController::class, 'refresh']);
 Route::post('/auth/logout', [AuthController::class, 'logout']);
 
@@ -68,6 +64,7 @@ Route::middleware(['auth:sanctum', 'abilities:access'])->prefix('admin')->group(
         Route::get('/staff', [DirectoryController::class, 'staff']);
         Route::post('/staff', [DirectoryController::class, 'createStaff']);
         Route::put('/staff/{id}', [DirectoryController::class, 'updateStaff'])->where('id', '[A-Za-z0-9_-]{1,64}');
+        Route::post('/staff/{id}/remove', [DirectoryController::class, 'removeStaff'])->where('id', '[A-Za-z0-9_-]{1,64}');
         Route::get('/config', [DirectoryController::class, 'config']);
         Route::put('/config', [DirectoryController::class, 'updateConfig']);
         // Catalogue central : menu et articles de stock créés ici, appliqués par chaque caisse à sa prochaine synchronisation
@@ -91,10 +88,6 @@ Route::middleware(['auth:sanctum', 'abilities:access'])->prefix('admin')->group(
         Route::post('/purchases', [StockController::class, 'createPurchase']);
         Route::get('/catalog', [CatalogController::class, 'show']);
         Route::put('/catalog/{type}/{id}', [CatalogController::class, 'save'])->where('type', 'categories|items|recipes|stock-items')->where('id', '[A-Za-z0-9_-]{1,64}');
-        // Décisions à distance (ex. valider ou rejeter une sortie d'espèces) : la caisse les applique à sa prochaine synchronisation
-        Route::get('/kitchen-links', [KitchenLinkController::class, 'index']);
-        Route::post('/kitchen-links', [KitchenLinkController::class, 'store']);
-        Route::post('/kitchen-links/{id}/revoke', [KitchenLinkController::class, 'revoke'])->where('id', '[a-f0-9]{32}');
     });
     // Commandes à distance : gérants (tout) et cuisine (seulement l'avancement des commandes et les ruptures)
     Route::middleware('role:admin,manager,kitchen')->post('/commands', [CommandController::class, 'store']);

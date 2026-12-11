@@ -14,7 +14,7 @@ interface User {
 
 const ROLES: [string, string][] = [
   ["cashier", "Caissier(ère)"],
-  ["kitchen", "Cuisine"],
+  ["kitchen", "Cuisine (ancien)"],
   ["manager", "Manager"],
   ["accountant", "Comptable"],
   ["admin", "Administrateur"],
@@ -29,6 +29,7 @@ export function TeamPage() {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<User | "new" | "mine" | null>(null);
   const [asking, setAsking] = useState<User | null>(null);
+  const [removing, setRemoving] = useState<User | null>(null);
   const [pinFor, setPinFor] = useState<User | null>(null);
   const [sheet, setSheet] = useState<User | null>(null);
   const [onlyActive, setOnlyActive] = useState(true);
@@ -56,6 +57,16 @@ export function TeamPage() {
       setError(errMsg(e));
     }
   };
+  const remove = async (u: User) => {
+    try {
+      await api(`/manager/users/${u.id}/remove`, { method: "POST" });
+      setRemoving(null);
+      await load();
+    } catch (e) {
+      setRemoving(null);
+      setError(errMsg(e));
+    }
+  };
   if (!users) return <ErrorBanner error={error} />;
   const shown = (onlyActive ? users.filter((u) => u.active) : users).slice().sort((a, b) => Number(b.active) - Number(a.active));
   const hidden = users.length - users.filter((u) => u.active).length;
@@ -63,7 +74,7 @@ export function TeamPage() {
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-2">
         <div className="mr-auto"><h1 className="text-3xl font-bold leading-none">Équipe</h1><div className="mt-1 text-[13px] text-stone-500">{users.length} compte{users.length > 1 ? "s" : ""} · {users.filter((u) => u.active).length} actif{users.filter((u) => u.active).length > 1 ? "s" : ""}</div></div>
-        <Help title="Comment ça marche ?">Chaque compte n'entre que dans les applications cochées : le <b>poste caisse</b> (Windows) et/ou la <b>PWA</b> (cuisine, gestion). Un compte sans accès ne peut se connecter nulle part. Les comptes sont synchronisés avec le serveur dans les deux sens (le plus récent gagne) : un compte créé ici apparaît dans la PWA en ligne, et inversement.</Help>
+        <Help title="Comment ça marche ?">Chaque compte n'entre que dans les applications cochées : le <b>poste caisse</b> (Windows) et/ou la <b>PWA</b> (gestion). Un compte sans accès ne peut se connecter nulle part. Les comptes sont synchronisés avec le serveur dans les deux sens (le plus récent gagne) : un compte créé ici apparaît dans la PWA en ligne, et inversement.</Help>
         <Btn tone="primary" className="ml-auto" onClick={() => setEditing("new")}>
           + Compte
         </Btn>
@@ -138,6 +149,9 @@ export function TeamPage() {
             ) : (
               <Btn className="!h-13 w-full !justify-start !text-green-800" onClick={() => (setSheet(null), void setActive(sheet, true))}>Réactiver le compte</Btn>
             )}
+            {sheet.role !== "admin" && state?.user?.role === "admin" && sheet.id !== state?.user?.id && (
+              <Btn className="!h-13 w-full !justify-start !text-red-700" aria-label={`Supprimer ${sheet.name}`} onClick={() => (setRemoving(sheet), setSheet(null))}>Supprimer le compte</Btn>
+            )}
           </div>
         </div>
       )}
@@ -152,6 +166,19 @@ export function TeamPage() {
             </Btn>
             <Btn tone="danger" className="flex-1" onClick={() => void setActive(asking, false)}>
               Désactiver
+            </Btn>
+          </div>
+        </Modal>
+      )}
+      {removing && (
+        <Modal title={`Supprimer ${removing.name} ?`} onClose={() => setRemoving(null)}>
+          <p className="text-sm text-stone-600">Le compte de {removing.name} disparaît de l'équipe, sur ce poste comme en ligne, et ne pourra plus se connecter. Ses ventes et son historique restent dans les rapports. Cette action est définitive.</p>
+          <div className="mt-4 flex gap-3">
+            <Btn className="flex-1" onClick={() => setRemoving(null)}>
+              Annuler
+            </Btn>
+            <Btn tone="danger" className="flex-1" onClick={() => void remove(removing)}>
+              Supprimer
             </Btn>
           </div>
         </Modal>
@@ -207,7 +234,7 @@ function UserEditor({ user, preset, onClose, onSaved }: { user: User | null; pre
           <input type="checkbox" checked={access.includes("desktop")} onChange={() => toggle("desktop")} /> Poste caisse (Windows)
         </label>
         <label className="flex items-center gap-3">
-          <input type="checkbox" checked={access.includes("pwa")} onChange={() => toggle("pwa")} /> PWA (cuisine, gestion)
+          <input type="checkbox" checked={access.includes("pwa")} onChange={() => toggle("pwa")} /> PWA (gestion)
         </label>
       </fieldset>
       <label className="mt-3 block text-sm font-medium">

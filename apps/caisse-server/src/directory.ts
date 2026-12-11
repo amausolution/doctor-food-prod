@@ -6,7 +6,7 @@ import type { Settings } from "./settings.js";
  * Annuaire commun poste ↔ serveur, dans les DEUX sens : les comptes du personnel et les réglages créés ou modifiés
  * en ligne (PWA du gérant) arrivent sur le poste ; ceux créés ou modifiés sur le poste partent vers le serveur.
  * Règle de conflit : la modification la plus récente gagne (date de dernière modification de chaque compte / des réglages).
- * Rien n'est jamais supprimé : un compte se désactive.
+ * Rien n'est effacé : un compte se désactive, ou est marqué « supprimé » (il disparaît de l'équipe, l'historique reste).
  */
 export interface ServerUser {
   id: string;
@@ -15,6 +15,8 @@ export interface ServerUser {
   pinHash: string;
   access: ("desktop" | "pwa")[];
   active: boolean;
+  /** Supprimé par l'administrateur : définitif (la ligne reste pour l'historique). */
+  deleted?: boolean;
   updatedAt: string;
 }
 export interface Directory {
@@ -63,10 +65,11 @@ interface LocalRow {
   pin_hash: string | null;
   access: string;
   active: number;
+  deleted: number;
   updated_at: string | null;
   created_at: string;
 }
-const localRows = (ctx: AppContext) => ctx.db.all<LocalRow>("SELECT id, display_name, role, pin_hash, access, active, updated_at, created_at FROM app_user");
+const localRows = (ctx: AppContext) => ctx.db.all<LocalRow>("SELECT id, display_name, role, pin_hash, access, active, deleted, updated_at, created_at FROM app_user");
 const localTime = (r: LocalRow) => ts(r.updated_at ?? r.created_at);
 
 /** Serveur → poste : applique ce qui est plus récent côté serveur. L'établissement doit déjà exister. */
@@ -81,9 +84,14 @@ export function applyDirectory(ctx: AppContext, dir: Directory, opts: { force?: 
       const access = JSON.stringify(Array.isArray(u.access) ? u.access : defaultAccess(u.role));
       const row = local.get(u.id);
       if (!row) {
-        ctx.db.run("INSERT INTO app_user (id, establishment_id, display_name, role, pin_hash, access, active, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)", [u.id, est.id, u.name, u.role, u.pinHash, access, u.active ? 1 : 0, u.updatedAt, u.updatedAt]);
+        ctx.db.run("INSERT INTO app_user (id, establishment_id, display_name, role, pin_hash, access, active, deleted, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)", [u.id, est.id, u.name, u.role, u.pinHash, access, u.active && !u.deleted ? 1 : 0, u.deleted ? 1 : 0, u.updatedAt, u.updatedAt]);
         changed++;
-      } else if (sec(u.updatedAt) > Math.floor(localTime(row) / 1000)) {
+      } else if (u.deleted && !row.deleted) {
+        // une suppression faite en ligne l'emporte toujours (même face à une modification locale plus récente)
+        ctx.db.run("UPDATE app_user SET active = 0, access = '[]', deleted = 1, updated_at = ? WHERE id = ?", [u.updatedAt, u.id]);
+        ctx.db.run("DELETE FROM auth_session WHERE user_id = ?", [u.id]);
+        changed++;
+      } else if (!row.deleted && sec(u.updatedAt) > Math.floor(localTime(row) / 1000)) {
         // l'horodatage du serveur est conservé tel quel : le renvoyer au serveur ne provoque pas d'aller-retour
         if (row.pin_hash !== u.pinHash) ctx.db.run("DELETE FROM auth_session WHERE user_id = ?", [u.id]); // PIN changé ailleurs : l'ancienne session ne vaut plus
         ctx.db.run("UPDATE app_user SET display_name = ?, role = ?, pin_hash = ?, access = ?, active = ?, updated_at = ? WHERE id = ?", [u.name, u.role, u.pinHash, access, u.active ? 1 : 0, u.updatedAt, u.id]);
@@ -107,11 +115,11 @@ export function applyDirectory(ctx: AppContext, dir: Directory, opts: { force?: 
 }
 
 /** Poste → serveur : comptes plus récents ici que sur le serveur (ou inconnus de lui). */
-export function staffToPush(ctx: AppContext, dir: Directory): { id: string; name: string; role: Role; pinHash: string; access: string[]; active: boolean; updatedAt: string }[] {
+export function staffToPush(ctx: AppContext, dir: Directory): { id: string; name: string; role: Role; pinHash: string; access: string[]; active: boolean; deleted?: boolean; updatedAt: string }[] {
   const remote = new Map(dir.users.map((u) => [u.id, sec(u.updatedAt)]));
   return localRows(ctx)
     .filter((r) => r.pin_hash && ID.test(r.id) && (!remote.has(r.id) || Math.floor(localTime(r) / 1000) > remote.get(r.id)!))
-    .map((r) => ({ id: r.id, name: r.display_name, role: r.role, pinHash: r.pin_hash!, access: JSON.parse(r.access) as string[], active: r.active === 1, updatedAt: r.updated_at ?? r.created_at }));
+    .map((r) => ({ id: r.id, name: r.display_name, role: r.role, pinHash: r.pin_hash!, access: JSON.parse(r.access) as string[], active: r.active === 1, ...(r.deleted ? { deleted: true } : {}), updatedAt: r.updated_at ?? r.created_at }));
 }
 
 /** Poste → serveur : réglages plus récents ici. */

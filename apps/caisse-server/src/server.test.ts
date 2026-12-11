@@ -718,6 +718,22 @@ describe("droits d'accès par application", () => {
     const list = (await call("GET", "/api/manager/users", { session: m })).json.users;
     expect(JSON.stringify(list)).not.toMatch(/scrypt|pin_hash/);
   });
+
+  it("l'administrateur supprime un membre : il disparaît de l'équipe et ne se connecte plus ; le manager ne le peut pas", async () => {
+    const m = await login("u-fatou", "1234");
+    const k = (await call("POST", "/api/manager/users", { session: m, body: { name: "Khady", role: "cashier", pin: "5555" } })).json.user.id;
+    const ks = await login(k, "5555");
+    expect((await call("POST", `/api/manager/users/${k}/remove`, { session: m })).status).toBe(403); // manager : non
+    ctx.db.run("UPDATE app_user SET role = 'admin' WHERE id = 'u-fatou'");
+    expect((await call("POST", "/api/manager/users/u-fatou/remove", { session: m })).status).toBe(409); // administrateur protégé
+    expect((await call("POST", `/api/manager/users/${k}/remove`, { session: m })).status).toBe(200);
+    expect((await call("GET", "/api/me", { session: ks })).status).toBe(401);
+    expect((await call("POST", "/api/login", { body: { userId: k, pin: "5555" } })).status).not.toBe(200);
+    const list = (await call("GET", "/api/manager/users", { session: m })).json.users as { id: string }[];
+    expect(list.some((u) => u.id === k)).toBe(false);
+    expect((await call("PUT", `/api/manager/users/${k}`, { session: m, body: { active: true } })).status).toBe(404);
+    expect((await call("POST", `/api/manager/users/${k}/remove`, { session: m })).status).toBe(404);
+  });
 });
 
 describe("livraisons", () => {
