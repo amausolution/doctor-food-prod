@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CatalogItem, Category, ItemStatus, ItemType, ModifierGroup, Recipe, RecipeLine } from "@fastfood/core";
 import { api } from "../api";
 import { useApp } from "../App";
-import { Btn, ErrorBanner, ItemPicker, Modal, Req, ReqNote, errMsg, fcfa } from "../ui";
+import { Btn, ErrorBanner, Help, ItemPicker, Modal, Req, ReqNote, errMsg, fcfa } from "../ui";
 import { GROUPS, SIZES, SUPPLEMENTS, guessKind, norm } from "./menuSuggestions";
 
 interface Full {
@@ -595,7 +595,16 @@ function ItemEditor({ full, item, onClose, onSaved, onArchive }: { full: Full; i
         )}
 
         {(prepared || type === "menu" || type === "resold") && (
-          <Section title="Choix du client" hint="Ce que le client peut demander pour cet article. « Sans… » : enlever un ingrédient (sans oignon). « Ajout » : un supplément, avec son prix (fromage + 500 F). Min / max : combien de choix il peut faire.">
+          <Section title="Choix du client" hint="Ce que le client peut demander pour cet article.">
+            <div className="mb-2 flex flex-wrap items-center gap-x-1 text-sm text-stone-600">
+              <span className="flex-1">Ex. « À enlever » (sans oignon), « Sauces », « Cuisson ».</span>
+              <Help title="Comment ça marche ?">
+                Chaque groupe est une question posée au client à la caisse.
+                <br />« <b>Sans…</b> » : enlever un ingrédient (« À enlever » : sans oignon, sans tomate). Gratuit.
+                <br />« <b>Ajout</b> » : ajouter quelque chose, avec un prix si c'est payant (fromage + 500 F).
+                <br /><b>min</b> : nombre de choix obligatoires (0 = facultatif). <b>max</b> : nombre de choix possibles au plus.
+              </Help>
+            </div>
             {groups.map((g, gi) => (
               <div key={g.id} className="mb-2 rounded-lg bg-white p-3" data-testid="option-group">
                 <div className="grid grid-cols-[1fr_auto_auto_2rem] items-center gap-2">
