@@ -551,3 +551,20 @@ export function ItemPicker({ items, value, onChange, label, searchLabel = "Reche
     </div>
   );
 }
+
+/** Astérisque des champs obligatoires (n'entre pas dans le nom lu par les lecteurs d'écran). */
+export function Req() {
+  return (
+    <span className="text-red-600" aria-hidden>
+      {" "}*
+    </span>
+  );
+}
+
+export function ReqNote() {
+  return (
+    <p className="text-xs text-stone-500">
+      <span className="text-red-600">*</span> champ obligatoire
+    </p>
+  );
+}

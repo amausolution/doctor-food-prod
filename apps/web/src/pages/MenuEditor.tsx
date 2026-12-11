@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CatalogItem, Category, ItemStatus, ItemType, ModifierGroup, Recipe, RecipeLine } from "@fastfood/core";
 import { api } from "../api";
 import { useApp } from "../App";
-import { Btn, ErrorBanner, Modal, errMsg, fcfa } from "../ui";
+import { Btn, ErrorBanner, Modal, Req, ReqNote, errMsg, fcfa } from "../ui";
 import { GROUPS, SIZES, SUPPLEMENTS, guessKind, norm } from "./menuSuggestions";
 
 interface Full {
@@ -279,8 +279,9 @@ function CategoryEditor({ full, cat, onClose, onSaved }: { full: Full; cat: Cate
   };
   return (
     <Modal title={cat ? "Modifier la catégorie" : "Nouvelle catégorie"} onClose={onClose}>
-      <label className="block text-sm font-medium">
-        Nom
+      <ReqNote />
+      <label className="mt-2 block text-sm font-medium">
+        Nom<Req />
         <input className="mt-1 w-full rounded-lg border p-3" value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       <label className="mt-3 block text-sm font-medium">
@@ -474,13 +475,14 @@ function ItemEditor({ full, item, onClose, onSaved, onArchive }: { full: Full; i
     <Modal title={isNew ? "Nouvel article" : `Modifier : ${item.name}`} onClose={onClose} wide>
       <div className="space-y-4">
         <Section title="Informations">
-          <div className="grid grid-cols-1 gap-3 text-sm font-medium sm:grid-cols-2">
+          <ReqNote />
+          <div className="mt-2 grid grid-cols-1 gap-3 text-sm font-medium sm:grid-cols-2">
             <label className="sm:col-span-2">
-              Nom affiché à la caisse
+              Nom affiché à la caisse<Req />
               <input aria-label="Nom de l'article" className={input} value={name} onChange={(e) => setName(e.target.value)} />
             </label>
             <label>
-              Type
+              Type<Req />
               <select aria-label="Type d'article" className={input} value={type} onChange={(e) => onType(e.target.value as ItemType)}>
                 {Object.entries(TYPE_LABEL).map(([k, v]) => (
                   <option key={k} value={k}>
@@ -490,7 +492,7 @@ function ItemEditor({ full, item, onClose, onSaved, onArchive }: { full: Full; i
               </select>
             </label>
             <label>
-              Catégorie
+              Catégorie<Req />
               <select aria-label="Catégorie" className={input} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
                 {full.categories.filter((c) => !c.archived || c.id === categoryId).map((c) => (
                   <option key={c.id} value={c.id}>
@@ -512,7 +514,7 @@ function ItemEditor({ full, item, onClose, onSaved, onArchive }: { full: Full; i
               </label>
             )}
             <label>
-              Prix de vente (FCFA){hasVariants && " — défini par taille"}
+              Prix de vente (FCFA){hasVariants ? " — défini par taille" : <Req />}
               <input aria-label="Prix" inputMode="numeric" disabled={hasVariants} className={`${input} disabled:bg-stone-100`} value={hasVariants ? "" : price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))} />
             </label>
             <label>
@@ -661,15 +663,17 @@ function ItemEditor({ full, item, onClose, onSaved, onArchive }: { full: Full; i
             {supplementItems.map((s) => {
               const rule = supps.find((r) => r.itemId === s.id);
               return (
-                <div key={s.id} className="flex items-center gap-3 py-1">
-                  <label className="flex flex-1 items-center gap-2">
-                    <input type="checkbox" checked={Boolean(rule)} onChange={(e) => setSupps(e.target.checked ? [...supps, { itemId: s.id, maxQty: 3 }] : supps.filter((r) => r.itemId !== s.id))} />
-                    {s.name} <span className="text-sm text-stone-500">+{fcfa(s.price)}</span>
+                <div key={s.id} className="flex items-center gap-3 py-1.5">
+                  <label className="flex min-w-0 flex-1 items-center gap-2">
+                    <input type="checkbox" className="shrink-0" checked={Boolean(rule)} onChange={(e) => setSupps(e.target.checked ? [...supps, { itemId: s.id, maxQty: 3 }] : supps.filter((r) => r.itemId !== s.id))} />
+                    <span className="min-w-0 leading-snug">
+                      {s.name} <span className="whitespace-nowrap text-sm text-stone-500">+{fcfa(s.price)}</span>
+                    </span>
                   </label>
                   {rule && (
-                    <label className="text-xs">
-                      max{" "}
-                      <input type="number" min={1} className="w-14 rounded border p-1" value={rule.maxQty} onChange={(e) => setSupps(supps.map((r) => (r.itemId === s.id ? { ...r, maxQty: Math.max(1, Number(e.target.value)) } : r)))} />
+                    <label className="flex shrink-0 items-center gap-1 text-xs text-stone-600">
+                      max
+                      <input type="number" min={1} className="w-16 rounded-lg border p-2 text-base" value={rule.maxQty} onChange={(e) => setSupps(supps.map((r) => (r.itemId === s.id ? { ...r, maxQty: Math.max(1, Number(e.target.value)) } : r)))} />
                     </label>
                   )}
                 </div>
@@ -680,20 +684,25 @@ function ItemEditor({ full, item, onClose, onSaved, onArchive }: { full: Full; i
               .map((n) => {
                 const rule = supps.find((r) => r.itemId === n.id)!;
                 return (
-                  <div key={n.id} data-testid="new-supplement" className="flex flex-wrap items-center gap-3 py-1">
-                    <span className="flex-1">
-                      {n.name} <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">nouveau</span>
-                    </span>
-                    <label className="text-xs">
-                      +F{" "}
-                      <input aria-label={`Prix de ${n.name}`} inputMode="numeric" className="w-20 rounded border p-1" value={n.price || ""} onChange={(e) => setNewSupps(newSupps.map((x) => (x.id === n.id ? { ...x, price: Number(e.target.value.replace(/\D/g, "")) } : x)))} />
-                    </label>
-                    <label className="text-xs">
-                      max <input type="number" min={1} className="w-14 rounded border p-1" value={rule.maxQty} onChange={(e) => setSupps(supps.map((r) => (r.itemId === n.id ? { ...r, maxQty: Math.max(1, Number(e.target.value)) } : r)))} />
-                    </label>
-                    <button type="button" aria-label={`Retirer ${n.name}`} className="text-red-600" onClick={() => (setSupps(supps.filter((r) => r.itemId !== n.id)), setNewSupps(newSupps.filter((x) => x.id !== n.id)))}>
-                      ✕
-                    </button>
+                  <div key={n.id} data-testid="new-supplement" className="mb-2 rounded-lg bg-white p-3">
+                    <div className="flex items-start gap-2">
+                      <span className="min-w-0 flex-1 font-medium leading-snug">
+                        {n.name} <span className="ml-1 inline-block rounded-full bg-emerald-100 px-2 py-0.5 align-middle text-xs font-semibold text-emerald-800">nouveau</span>
+                      </span>
+                      <button type="button" aria-label={`Retirer ${n.name}`} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-red-600 hover:bg-red-50" onClick={() => (setSupps(supps.filter((r) => r.itemId !== n.id)), setNewSupps(newSupps.filter((x) => x.id !== n.id)))}>
+                        ✕
+                      </button>
+                    </div>
+                    <div className="mt-2 grid grid-cols-2 gap-3 text-xs text-stone-600">
+                      <label className="flex items-center gap-2">
+                        <span className="shrink-0">Prix (F)</span>
+                        <input aria-label={`Prix de ${n.name}`} inputMode="numeric" className="w-full min-w-0 rounded-lg border p-2 text-base" value={n.price || ""} onChange={(e) => setNewSupps(newSupps.map((x) => (x.id === n.id ? { ...x, price: Number(e.target.value.replace(/\D/g, "")) } : x)))} />
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <span className="shrink-0">Max par article</span>
+                        <input type="number" min={1} className="w-full min-w-0 rounded-lg border p-2 text-base" value={rule.maxQty} onChange={(e) => setSupps(supps.map((r) => (r.itemId === n.id ? { ...r, maxQty: Math.max(1, Number(e.target.value)) } : r)))} />
+                      </label>
+                    </div>
                   </div>
                 );
               })}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { api } from "../api";
 import { MoreVertical, Pencil } from "lucide-react";
-import { Btn, DateField, ErrorBanner, Help, ItemPicker, Modal, Pager, PoweredBy, errMsg, fcfa, num, useMedia } from "../ui";
+import { Btn, DateField, ErrorBanner, Help, ItemPicker, Modal, Pager, PoweredBy, Req, ReqNote, errMsg, fcfa, num, useMedia } from "../ui";
 import { CloudPanel } from "./Cloud";
 import { LivePage, MovementsPanel, PurchasesPage, SessionsPage, TicketsAdminPage } from "./Monitor";
 import { MenuPage } from "./MenuEditor";
@@ -568,13 +568,14 @@ function StockItemDialog({ item, onClose, onDone, onRemove }: { item: StockRow |
   };
   return (
     <Modal title={item ? `Modifier ${item.name}` : "Nouvel article de stock"} onClose={onClose}>
-      <label className="block text-sm font-medium">
-        Nom
+      <ReqNote />
+      <label className="mt-2 block text-sm font-medium">
+        Nom<Req />
         <input aria-label="Nom de l'article" className="mt-1 w-full rounded-lg border p-3" value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       <div className="mt-3 grid grid-cols-2 gap-3">
         <label className="block text-sm font-medium">
-          Type
+          Type<Req />
           <select aria-label="Type d'article" className="mt-1 w-full rounded-lg border p-3" value={kind} onChange={(e) => setKind(e.target.value)}>
             {Object.entries(KIND_LABEL).map(([k, l]) => (
               <option key={k} value={k}>
@@ -584,7 +585,7 @@ function StockItemDialog({ item, onClose, onDone, onRemove }: { item: StockRow |
           </select>
         </label>
         <label className="block text-sm font-medium">
-          Unité
+          Unité<Req />
           <select aria-label="Unité de base" className="mt-1 w-full rounded-lg border p-3" value={baseUnit} onChange={(e) => setBaseUnit(e.target.value)}>
             <option value="g">g (grammes)</option>
             <option value="ml">ml (millilitres)</option>
