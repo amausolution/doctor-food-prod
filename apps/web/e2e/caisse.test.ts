@@ -423,7 +423,7 @@ describe("édition du menu par le manager", () => {
     await mgr.getByRole("button", { name: "+ Nouvel article" }).click();
     await mgr.getByLabel("Nom de l'article").fill("Burger maison");
     await mgr.getByLabel("Prix", { exact: true }).fill("2500");
-    await mgr.getByTestId("quick-groups").getByRole("button", { name: /Retraits/ }).click();
+    await mgr.getByTestId("quick-groups").getByRole("button", { name: /À enlever/ }).click();
     await mgr.getByTestId("quick-supplements").getByRole("button", { name: /Supplément œuf/ }).click();
     await visible(mgr.getByTestId("new-supplement").filter({ hasText: "Supplément œuf" }));
     await mgr.getByTestId("quick-supplements").getByRole("button", { name: /Sauce piquante/ }).click();
@@ -435,7 +435,7 @@ describe("édition du menu par le manager", () => {
     const oeuf = items.find((i) => i.name === "Supplément œuf")!;
     expect(oeuf).toMatchObject({ type: "supplement", price: 200 });
     expect(maison.allowedSupplements?.map((r) => r.itemId).sort()).toEqual([items.find((i) => i.name === "Sauce piquante")!.id, oeuf.id].sort());
-    expect(maison.modifierGroups?.[0]?.name).toBe("Retraits");
+    expect(maison.modifierGroups?.[0]?.name).toBe("À enlever");
     await mgr.context().close();
   });
 

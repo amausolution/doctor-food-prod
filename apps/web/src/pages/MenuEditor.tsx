@@ -595,32 +595,32 @@ function ItemEditor({ full, item, onClose, onSaved, onArchive }: { full: Full; i
         )}
 
         {(prepared || type === "menu" || type === "resold") && (
-          <Section title="Options (sauces, cuisson, retraits)" hint="Ex. « Retraits » : sans oignon, sans sauce — facultatif, jusqu'à 2 choix.">
+          <Section title="Choix du client" hint="Ce que le client peut demander pour cet article. « Sans… » : enlever un ingrédient (sans oignon). « Ajout » : un supplément, avec son prix (fromage + 500 F). Min / max : combien de choix il peut faire.">
             {groups.map((g, gi) => (
               <div key={g.id} className="mb-2 rounded-lg bg-white p-3" data-testid="option-group">
-                <div className="flex flex-wrap items-center gap-2">
-                  <input aria-label="Nom du groupe d'options" className="min-w-40 flex-1 rounded-lg border p-2" placeholder="Nom du groupe" value={g.name} onChange={(e) => setGroups(groups.map((x, k) => (k === gi ? { ...x, name: e.target.value } : x)))} />
-                  <label className="text-xs">
-                    min <input type="number" min={0} className="w-14 rounded border p-1" value={g.min} onChange={(e) => setGroups(groups.map((x, k) => (k === gi ? { ...x, min: Number(e.target.value) } : x)))} />
+                <div className="grid grid-cols-[1fr_auto_auto_2rem] items-center gap-2">
+                  <input aria-label="Nom du groupe d'options" className="col-span-4 min-w-0 rounded-lg border p-2 sm:col-span-1" placeholder="Nom du groupe" value={g.name} onChange={(e) => setGroups(groups.map((x, k) => (k === gi ? { ...x, name: e.target.value } : x)))} />
+                  <label className="col-start-2 flex items-center gap-1 text-xs text-stone-600">
+                    min <input type="number" min={0} className="w-14 rounded-lg border p-2 text-sm" value={g.min} onChange={(e) => setGroups(groups.map((x, k) => (k === gi ? { ...x, min: Number(e.target.value) } : x)))} />
                   </label>
-                  <label className="text-xs">
-                    max <input type="number" min={1} className="w-14 rounded border p-1" value={g.max} onChange={(e) => setGroups(groups.map((x, k) => (k === gi ? { ...x, max: Number(e.target.value) } : x)))} />
+                  <label className="flex items-center gap-1 text-xs text-stone-600">
+                    max <input type="number" min={1} className="w-14 rounded-lg border p-2 text-sm" value={g.max} onChange={(e) => setGroups(groups.map((x, k) => (k === gi ? { ...x, max: Number(e.target.value) } : x)))} />
                   </label>
-                  <button aria-label="Retirer le groupe" className="text-red-600" onClick={() => setGroups(groups.filter((_, k) => k !== gi))}>
+                  <button aria-label="Retirer le groupe" className="h-9 text-red-600" onClick={() => setGroups(groups.filter((_, k) => k !== gi))}>
                     ✕
                   </button>
                 </div>
                 {g.options.map((o, oi) => {
                   const setO = (patch: Partial<typeof o>) => setGroups(groups.map((x, k) => (k === gi ? { ...x, options: x.options.map((y, l) => (l === oi ? { ...y, ...patch } : y)) } : x)));
                   return (
-                    <div key={o.id} className="mt-2 flex flex-wrap items-center gap-2 pl-3">
-                      <select aria-label="Type d'option" className="rounded-lg border p-2" value={o.kind} onChange={(e) => setO({ kind: e.target.value as "add" | "remove" })}>
+                    <div key={o.id} className="mt-2 grid grid-cols-[6.5rem_1fr_4.5rem_1.5rem] items-center gap-2">
+                      <select aria-label="Type d'option" className="min-w-0 rounded-lg border p-2" value={o.kind} onChange={(e) => setO({ kind: e.target.value as "add" | "remove" })}>
                         <option value="remove">Sans…</option>
                         <option value="add">Ajout</option>
                       </select>
-                      <input aria-label="Nom de l'option" className="min-w-32 flex-1 rounded-lg border p-2" placeholder="ex. oignon" value={o.name} onChange={(e) => setO({ name: e.target.value })} />
-                      <input aria-label="Supplément de prix" inputMode="numeric" className="w-24 rounded-lg border p-2" placeholder="+ FCFA" value={o.priceDelta || ""} onChange={(e) => setO({ priceDelta: Number(e.target.value.replace(/\D/g, "")) })} />
-                      <button aria-label="Retirer l'option" className="text-red-600" onClick={() => setGroups(groups.map((x, k) => (k === gi ? { ...x, options: x.options.filter((_, l) => l !== oi) } : x)))}>
+                      <input aria-label="Nom de l'option" className="min-w-0 rounded-lg border p-2" placeholder="ex. oignon" value={o.name} onChange={(e) => setO({ name: e.target.value })} />
+                      <input aria-label="Supplément de prix" inputMode="numeric" className="min-w-0 rounded-lg border p-2" placeholder="+ FCFA" value={o.priceDelta || ""} onChange={(e) => setO({ priceDelta: Number(e.target.value.replace(/\D/g, "")) })} />
+                      <button aria-label="Retirer l'option" className="h-9 text-red-600" onClick={() => setGroups(groups.map((x, k) => (k === gi ? { ...x, options: x.options.filter((_, l) => l !== oi) } : x)))}>
                         ✕
                       </button>
                     </div>

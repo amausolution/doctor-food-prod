@@ -19,6 +19,7 @@ class ResetTest extends TestCase
             $this->op('st-1', 'stock_event'),
         ]], $d['headers'])->assertOk();
         $sup = $this->postJson('/admin/suppliers', ['name' => 'Grossiste', 'paymentTerms' => 'cash'], $admin)->assertCreated()->json('id');
+        \Illuminate\Support\Facades\Storage::disk('local')->put('backups/'.$d['id'].'/ancienne.db', 'x'); // copie de sauvegarde de la caisse
         $this->makeUser('fatou', 'manager');
         $this->putJson('/admin/config', ['settings' => ['establishment' => ['name' => 'Chez Test']]], $admin)->assertOk();
 
@@ -43,6 +44,7 @@ class ResetTest extends TestCase
         $this->assertSame(0, DB::table('suppliers')->count());
         $this->getJson("/admin/suppliers/{$sup}/ledger", $admin)->assertStatus(404);
         $this->assertSame(0, DB::table('devices')->count());
+        $this->assertSame([], \Illuminate\Support\Facades\Storage::disk('local')->allFiles('backups')); // pas de restauration de l'ancienne activité
         $this->getJson('/sync/commands', $d['headers'])->assertStatus(401);
         $this->assertSame(['reset.done'], DB::table('audit_logs')->pluck('action')->all());
     }

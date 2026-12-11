@@ -285,24 +285,11 @@ export function LivePage() {
           </Card>
         </>
       )}
-      <Card title="Cuisine">
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <Stat n={data.kitchen.new} label="Nouveaux" />
-          <Stat n={data.kitchen.preparing} label="En préparation" />
-          <Stat n={data.kitchen.ready} label="Prêts" />
-        </div>
-      </Card>
       {ticket && <TicketDialog id={ticket} onClose={() => setTicket(null)} />}
       {session && <SessionDialog id={session} onClose={() => setSession(null)} />}
     </div>
   );
 }
-const Stat = ({ n, label }: { n: number; label: string }) => (
-  <div className="rounded-lg bg-stone-50 p-2">
-    <div className="text-2xl font-bold">{n}</div>
-    <div className="text-xs text-stone-500">{label}</div>
-  </div>
-);
 
 // ───────────── Sessions ─────────────
 interface SessionRow {

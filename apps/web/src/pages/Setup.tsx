@@ -51,7 +51,7 @@ export function SetupWizard({ canRestore, onDone }: { canRestore: boolean; onDon
   const [manager, setManager] = useState("");
   const [pin, setPin] = useState("");
   const [pin2, setPin2] = useState("");
-  const [withMenu, setWithMenu] = useState(true);
+  const [withMenu, setWithMenu] = useState(false);
   const [showMgr, setShowMgr] = useState(false);
   const [sync, setSync] = useState<FirstSync>({ phase: "running", percent: 0, label: "", error: null });
   // restauration

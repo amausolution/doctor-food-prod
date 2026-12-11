@@ -49,6 +49,10 @@ class ResetController extends Controller
 
             return $n;
         });
+        // les copies de sauvegarde des caisses contiennent toute l'ancienne activité (menu, stock, ventes) : les restaurer annulerait la remise à zéro
+        $disk = \Illuminate\Support\Facades\Storage::disk('local');
+        $counts['sauvegardes'] = count($disk->allFiles('backups'));
+        $disk->deleteDirectory('backups');
         Cache::flush(); // catalogue, stock et limites recalculés
         Audit::record($me->username, 'reset.done', json_encode($counts, JSON_UNESCAPED_UNICODE) ?: '');
 

@@ -59,7 +59,7 @@ const ADD = (name: string, priceDelta = 0) => ({ name, kind: "add" as const, pri
 
 export const GROUPS: Record<Kind, GroupPreset[]> = {
   dish: [
-    { key: "retraits", label: "Retraits (sans oignon, sans sauce…)", group: { name: "Retraits", min: 0, max: 3, options: [REMOVE("oignon"), REMOVE("salade"), REMOVE("tomate"), REMOVE("cornichon"), REMOVE("sauce")].map((o, i) => ({ ...o, id: `o${i}` })) } },
+    { key: "retraits", label: "À enlever (sans oignon, sans sauce…)", group: { name: "À enlever", min: 0, max: 3, options: [REMOVE("oignon"), REMOVE("salade"), REMOVE("tomate"), REMOVE("cornichon"), REMOVE("sauce")].map((o, i) => ({ ...o, id: `o${i}` })) } },
     { key: "cuisson", label: "Cuisson (saignant, à point, bien cuit)", group: { name: "Cuisson", min: 1, max: 1, options: [ADD("saignant"), ADD("à point"), ADD("bien cuit")].map((o, i) => ({ ...o, id: `o${i}` })) } },
     { key: "sauces", label: "Sauces (mayonnaise, ketchup, piquante)", group: { name: "Sauces", min: 0, max: 2, options: [ADD("mayonnaise"), ADD("ketchup"), ADD("moutarde"), ADD("sauce piquante", 100)].map((o, i) => ({ ...o, id: `o${i}` })) } },
   ],
@@ -71,7 +71,7 @@ export const GROUPS: Record<Kind, GroupPreset[]> = {
     { key: "glacons", label: "Glaçons (avec / sans)", group: { name: "Glaçons", min: 0, max: 1, options: [REMOVE("sans glaçons"), ADD("beaucoup de glaçons")].map((o, i) => ({ ...o, id: `o${i}` })) } },
     { key: "sucre", label: "Sucre (sans sucre)", group: { name: "Sucre", min: 0, max: 1, options: [REMOVE("sans sucre"), ADD("peu de sucre")].map((o, i) => ({ ...o, id: `o${i}` })) } },
   ],
-  other: [{ key: "retraits", label: "Retraits (sans…)", group: { name: "Retraits", min: 0, max: 2, options: [REMOVE("oignon"), REMOVE("sauce")].map((o, i) => ({ ...o, id: `o${i}` })) } }],
+  other: [{ key: "retraits", label: "À enlever (sans…)", group: { name: "À enlever", min: 0, max: 2, options: [REMOVE("oignon"), REMOVE("sauce")].map((o, i) => ({ ...o, id: `o${i}` })) } }],
 };
 
 export const SUPPLEMENTS: SupplementPreset[] = [

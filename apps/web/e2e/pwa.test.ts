@@ -339,7 +339,7 @@ describe("suivi du gérant dans la PWA", () => {
     // recherche de l'article : en majuscules et sans accents, il est choisi tout seul quand il est le seul à correspondre
     await m.getByLabel("Article 1", { exact: true }).fill(item.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase());
     const others = ctx.stock.listItems().filter((i) => i.id !== item.id && i.name.toLowerCase().includes(item.name.toLowerCase())).length;
-    expect(await m.getByRole("option").count()).toBe(others + 1); // la liste ne garde que les articles trouvés
+    await eventually(async () => expect(await m.getByRole("option").count()).toBe(others + 1)); // la liste ne garde que les articles trouvés
     if (others === 0) await eventually(async () => expect(await m.getByLabel("Article 1", { exact: true }).getAttribute("data-value")).toBe(item.id));
     else await m.getByRole("option", { name: new RegExp(`^${item.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`) }).first().click(); // plusieurs articles correspondent : on choisit dans la liste réduite
     await m.getByLabel("Quantité 1").fill("100");
