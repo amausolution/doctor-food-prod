@@ -616,7 +616,16 @@ export async function remoteApi(path: string, init: { method?: string; body?: un
     const [srv, caisse] = await Promise.all([adminGet("/admin/audit?limit=300"), snap<{ entries: any[] }>("audit").catch(() => ({ entries: [] as any[] }))]);
     return { entries: [...srv.entries, ...caisse.entries].sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 600) };
   }
-  if (p === "/manager/summary") return snap(q.get("range") === "week" ? "summary-week" : q.get("range") === "month" ? "summary-month" : q.get("day") ? `summary:${q.get("day")}` : "summary");
+  if (p === "/manager/summary") {
+    const [sum, stock] = await Promise.all([
+      snap<any>(q.get("range") === "week" ? "summary-week" : q.get("range") === "month" ? "summary-month" : q.get("day") ? `summary:${q.get("day")}` : "summary"),
+      adminGet("/admin/stock").catch(() => null) as Promise<{ items: { id: string; name: string; qty: number; minQty?: number }[] } | null>,
+    ]);
+    if (!stock) return sum;
+    // alertes calculées sur le même stock que la page « Stock » (celui du serveur), pas sur celui qu'une caisse a publié
+    const low = stock.items.filter((i) => (i.minQty ?? 0) > 0 && i.qty < (i.minQty ?? 0)).map((i) => ({ itemId: i.id, name: i.name, qty: i.qty, min: i.minQty ?? 0 }));
+    return { ...sum, lowStock: low, stockLevels: { out: low.filter((l) => l.qty <= 0).length, below: low.filter((l) => l.qty > 0).length } };
+  }
   if (p === "/manager/sessions") return snap("sessions");
   if (p.startsWith("/manager/sessions/")) return snap(`session:${decodeURIComponent(p.slice(18))}`);
   if (p === "/manager/tickets") {
