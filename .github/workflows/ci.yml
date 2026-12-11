@@ -1,7 +1,7 @@
 name: ci
+# Lancement à la main seulement (Actions → ci → Run workflow) ; la mise en ligne refait déjà les tests avant d'envoyer.
 on:
-  push:
-  pull_request:
+  workflow_dispatch:
 jobs:
   test:
     runs-on: ubuntu-latest

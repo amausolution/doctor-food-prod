@@ -5,14 +5,8 @@ name: deploy-infomaniak
 # Déclenché à chaque fusion sur « main » qui touche le serveur, ou à la main (Actions → deploy-infomaniak → Run workflow,
 # avec éventuellement une ancienne version à redéployer : c'est le retour arrière).
 # Réglages à faire une fois : voir apps/server-laravel/README.md, section « Déploiement automatique ».
+# Lancement à la main seulement (Actions → deploy-infomaniak → Run workflow) : rien ne part tout seul à chaque envoi de code.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "apps/server-laravel/**"
-      - "apps/web/**"
-      - "packages/**"
-      - ".github/workflows/deploy-infomaniak.yml"
   workflow_dispatch:
     inputs:
       ref:
