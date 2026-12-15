@@ -4,6 +4,7 @@ import {
   DRAWER_PULSE,
   encodeCp858,
   encodeFor,
+  renderDeliverySlip,
   escposReceipt,
   renderReceipt,
   ticketBlocks,
@@ -247,5 +248,15 @@ describe("aperçu des modèles de ticket", () => {
   it("appel : numéro en très grand en tête ; cadre : filets", () => {
     expect(ticketBlocks(lines, "call")[0]).toMatchObject({ text: "N° 7", weight: "huge" });
     expect(ticketBlocks(lines, "frame").filter((x) => x.rule).length).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("bon de livraison", () => {
+  const d = { establishment: { name: "Dr. Food", phone: "33 800 00 00" }, ticketNumber: "C1-000012", callNumber: 12, at: "2026-12-15T12:00:00Z", timeZone: "Africa/Dakar", operator: "Awa", channel: "phone" as const, serviceType: "delivery" as const, customer: { name: "Mamadou Diop", phone: "77 123 45 67", address: "Médina, rue 6" }, lines: [{ id: "l1", name: "Burger", qty: 2, unitPrice: 2500, lineTotal: 5000, vatRateBp: 0, vatAmount: 0, kind: "item" as const }], total: 5000, vatApplied: false, payments: [], rider: "Ousmane", note: "Repère : pharmacie", paid: false };
+  it("un seul ticket : client, adresse, repère, livreur, total à payer au livreur ; payé d'avance : « DEJA PAYEE »", () => {
+    const t = renderDeliverySlip(d as never, 32).join("\n");
+    for (const x of ["LIVRAISON", "Livreur : Ousmane", "Tel : 77 123 45 67", "Médina, rue 6", "Repère : pharmacie", "TOTAL FCFA", "5 000", "A PAYER AU LIVREUR"]) expect(t).toContain(x);
+    expect(t).not.toContain("Signature");
+    expect(renderDeliverySlip({ ...d, paid: true } as never, 32).join("\n")).toContain("DEJA PAYEE");
   });
 });

@@ -750,7 +750,17 @@ describe("livraisons", () => {
     const { s, rider } = await setup();
     const id = await phoneOrder(s);
     expect((await call("GET", "/api/deliveries", { session: s })).json.orders[0].status).toBe("to_dispatch");
-    expect((await call("POST", `/api/deliveries/${id}/dispatch`, { session: s, body: { riderId: rider.id } })).status).toBe(200);
+    const before = printed.length;
+    const dep = await call("POST", `/api/deliveries/${id}/dispatch`, { session: s, body: { riderId: rider.id } });
+    expect(dep.status).toBe(200);
+    // le bon de livraison s'imprime et part avec le livreur : client, adresse, livreur, montant à encaisser
+    expect(printed.length).toBe(before + 1); // un seul ticket, remis au client par le livreur
+    expect(dep.json.slipPrinted).toBe(true);
+    const slip = (dep.json.slip as string[]).join("\n");
+    for (const t of ["LIVRAISON", "Livreur : Ousmane", "Mamadou Diop", "Médina", "A PAYER AU LIVREUR", "1 700"]) expect(slip).toContain(t);
+    const again = await call("POST", `/api/deliveries/${id}/slip`, { session: s, body: {} });
+    expect(again.json.printed).toBe(true);
+    expect((again.json.slip as string[])[0]).toContain("DUPLICATA");
     const board = (await call("GET", "/api/deliveries", { session: s })).json;
     expect(board.orders[0]).toMatchObject({ status: "out", riderName: "Ousmane", paid: false });
     expect(board.outstanding).toEqual([{ riderId: rider.id, riderName: "Ousmane", count: 1, amount: 1700 }]);
@@ -773,6 +783,8 @@ describe("livraisons", () => {
     await call("POST", `/api/deliveries/${id}/dispatch`, { session: s, body: { riderId: rider.id, payments: [{ method: "mobile_money", amount: 600, provider: "wave" }] } });
     const o = (await call("GET", "/api/deliveries", { session: s })).json;
     expect(o.orders[0]).toMatchObject({ status: "out", paid: true });
+    expect(((await call("POST", `/api/deliveries/${id}/slip`, { session: s, body: {} })).json.slip as string[]).join("\n")).toContain("DEJA PAYEE");
+    expect(printed.filter((b) => Buffer.from(b).toString("latin1").includes("A PAYER AU LIVREUR")).length).toBe(0);
     expect(o.outstanding).toEqual([]);
     const done = await call("POST", `/api/deliveries/${id}/settle`, { session: s, body: {} });
     expect(done.json.paid).toBe(false); // rien à encaisser

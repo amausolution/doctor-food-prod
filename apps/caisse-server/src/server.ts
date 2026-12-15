@@ -12,6 +12,8 @@ import {
   PricingError,
   businessDayOf,
   escposReceipt,
+  renderDeliverySlip,
+  drawerPulse,
   formatSnPhone,
   itemAvailability,
   itemUsedBy,
@@ -855,6 +857,21 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
   };
   const receiptLines = (orderId: string, duplicate = false) => renderReceipt(receiptData(orderId, duplicate), settings().receiptWidth);
 
+  /** Bon de livraison (part avec le livreur) : client, articles, montant à encaisser. */
+  const slipLines = (orderId: string, duplicate = false) => {
+    const o = ctx.db.get<{ status: string; note: string | null; rname: string | null }>("SELECT o.status, o.note, r.name AS rname FROM sales_order o LEFT JOIN rider r ON r.id = o.rider_id WHERE o.id = ?", [orderId]);
+    if (!o) throw new HttpError(404, "NOT_FOUND", "Commande introuvable");
+    return renderDeliverySlip({ ...receiptData(orderId), rider: o.rname ?? "-", note: o.note, paid: o.status === "paid", ...(duplicate ? { duplicate: true } : {}) }, settings().receiptWidth);
+  };
+  const printSlip = async (orderId: string, duplicate = false) => {
+    try {
+      await ctx.printer.print(escposReceipt(slipLines(orderId, duplicate), escOpts()));
+      return true;
+    } catch {
+      return false; // panne d'imprimante : le départ du livreur n'est jamais bloqué
+    }
+  };
+
   const customerFor = (b: Body): string | undefined => {
     const c = b.customer as { phone?: string; name?: string; address?: string; notes?: string } | undefined;
     if (!c?.phone) return typeof b.customerId === "string" ? b.customerId : undefined;
@@ -1241,7 +1258,17 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
     });
     const paid = sale as ReturnType<typeof ctx.pos.payPendingOrder> | null;
     const printed = paid ? await printReceipt(id, { openDrawer: paid.openDrawer }) : false;
-    return { paid: Boolean(paid), changeDue: paid?.changeDue ?? 0, printed, receipt: paid ? receiptLines(id) : null };
+    // un seul ticket part avec le livreur : payé avant le départ, c'est le ticket de caisse ci-dessus ; sinon le ticket de
+    // livraison (client, adresse, montant à payer) qu'il remet au client une fois l'argent encaissé
+    const slipPrinted = paid ? printed : isPending(id) ? await printSlip(id) : false;
+    return { paid: Boolean(paid), changeDue: paid?.changeDue ?? 0, printed, receipt: paid ? receiptLines(id) : null, slip: paid ? null : slipLines(id), slipPrinted };
+  });
+  /** Réimpression du ticket de livraison (perdu, imprimante en panne au départ…). */
+  app.post("/api/deliveries/:id/slip", async (req) => {
+    guard(req, can.sell);
+    const id = (req.params as { id: string }).id;
+    const lines = slipLines(id, true);
+    return { slip: lines, printed: await printSlip(id, true) };
   });
   /** Retour du livreur : encaisse l'argent rapporté si la commande n'était pas payée, puis marque livrée. */
   app.post("/api/deliveries/:id/settle", async (req) => {
@@ -1258,7 +1285,15 @@ export async function buildServer(ctx: AppContext, opts: ServerOptions): Promise
       ctx.deliveries.complete(id);
     });
     const paid = sale as ReturnType<typeof ctx.pos.payPendingOrder> | null;
-    const printed = paid ? await printReceipt(id, { openDrawer: paid.openDrawer }) : false;
+    // pas de second ticket : le client a déjà reçu le ticket de livraison des mains du livreur ; seul le tiroir s'ouvre pour l'argent rapporté
+    const printed = false;
+    if (paid?.openDrawer) {
+      try {
+        await ctx.printer.print(drawerPulse(settings().printer.drawerPin));
+      } catch {
+        /* tiroir injoignable : sans effet sur l'encaissement */
+      }
+    }
     return { paid: Boolean(paid), changeDue: paid?.changeDue ?? 0, printed, receipt: paid ? receiptLines(id) : null };
   });
   app.post("/api/deliveries/:id/recall", async (req) => {

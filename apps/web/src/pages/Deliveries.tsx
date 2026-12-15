@@ -36,6 +36,9 @@ interface Settled {
   paid: boolean;
   changeDue: number;
   receipt: string[] | null;
+  /** Bon de livraison (au départ du livreur) et s'il a pu être imprimé. */
+  slip?: string[];
+  slipPrinted?: boolean;
 }
 
 const KITCHEN: Record<string, string> = { new: "En attente cuisine", preparing: "En préparation", ready: "Prête", served: "Remise" };
@@ -46,6 +49,7 @@ export function Deliveries({ onChanged }: { onChanged: () => void }) {
   const [dispatching, setDispatching] = useState<Order | null>(null);
   const [settling, setSettling] = useState<Order | null>(null);
   const [receipt, setReceipt] = useState<string[] | null>(null);
+  const [slip, setSlip] = useState<{ lines: string[]; printed: boolean } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -69,8 +73,18 @@ export function Deliveries({ onChanged }: { onChanged: () => void }) {
       setError(errMsg(e));
     }
   };
+  const reprint = async (o: Order) => {
+    try {
+      const r = await api<{ slip: string[]; printed: boolean }>(`/deliveries/${o.orderId}/slip`, { body: {} });
+      setSlip({ lines: r.slip, printed: r.printed });
+    } catch (e) {
+      setError(errMsg(e));
+    }
+  };
   const done = async (r: Settled | null) => {
     if (r?.receipt) setReceipt(r.receipt);
+    // imprimante en panne : le bon s'affiche, à recopier ou réimprimer avant que le livreur parte
+    if (r?.slip && r.slipPrinted === false) setSlip({ lines: r.slip, printed: false });
     setDispatching(null);
     setSettling(null);
     await load();
@@ -138,6 +152,11 @@ export function Deliveries({ onChanged }: { onChanged: () => void }) {
                       </Btn>
                     )}
                     {o.status === "out" && (
+                      <button type="button" className="mb-2 text-sm font-semibold text-brand underline" onClick={() => void reprint(o)}>
+                        Réimprimer le ticket de livraison
+                      </button>
+                    )}
+                    {o.status === "out" && (
                       <div className="flex gap-2">
                         <Btn tone="ok" className="flex-1" onClick={() => setSettling(o)}>
                           {o.paid ? "Livrée" : "Livreur de retour : encaisser"}
@@ -158,6 +177,7 @@ export function Deliveries({ onChanged }: { onChanged: () => void }) {
       {dispatching && <DispatchDialog order={dispatching} riders={board.riders} onClose={() => setDispatching(null)} onDone={done} onRiderAdded={load} />}
       {settling && <SettleDialog order={settling} onClose={() => setSettling(null)} onDone={done} />}
       {receipt && <ReceiptDialog title="Ticket" lines={receipt} onClose={() => setReceipt(null)} />}
+      {slip && !receipt && <ReceiptDialog title={slip.printed ? "Réimprimé" : "Imprimante indisponible"} lines={slip.lines} onClose={() => setSlip(null)} />}
     </div>
   );
 }
@@ -214,6 +234,7 @@ function DispatchDialog({ order, riders, onClose, onDone, onRiderAdded }: { orde
           Ajouter
         </Btn>
       </div>
+      <p className="mb-3 rounded-lg bg-sky-50 px-3 py-2 text-sm text-sky-900">🧾 Au départ, le <b>ticket de livraison</b> s'imprime (client, adresse, montant à payer). Le livreur encaisse, puis le remet au client.</p>
       <ErrorBanner error={error} />
       {order.paid ? (
         <Btn tone="primary" className="w-full" disabled={!riderId} onClick={() => void go().catch((e) => setError(errMsg(e)))}>

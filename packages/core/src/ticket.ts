@@ -204,6 +204,42 @@ export function renderReceipt(d: ReceiptData, width = 32): string[] {
   return out;
 }
 
+/**
+ * Ticket de livraison (un seul papier) : imprimé au départ, le livreur s'en sert pour trouver le client (nom, téléphone,
+ * adresse, repère), encaisse le montant indiqué, puis le remet au client.
+ */
+export function renderDeliverySlip(d: ReceiptData & { rider: string; note?: string | null; paid: boolean; duplicate?: boolean }, width = 32): string[] {
+  const dash = "-".repeat(width);
+  const out: string[] = [];
+  if (d.duplicate) out.push(centered("*** DUPLICATA ***", width));
+  out.push(...wrap(d.establishment.name, width).map((l) => centered(l, width)));
+  if (d.establishment.phone) out.push(centered(`Tel ${d.establishment.phone}`, width));
+  out.push(centered("LIVRAISON", width));
+  out.push(dash);
+  out.push(...row(`Ticket ${d.ticketNumber}`, d.callNumber ? `N° ${d.callNumber}` : "", width));
+  out.push(...wrap(localDateTime(d.at, d.timeZone), width));
+  out.push(...wrap(`Livreur : ${d.rider}`, width));
+  out.push(dash);
+  if (d.customer?.name) out.push(...wrap(d.customer.name, width));
+  if (d.customer?.phone) out.push(...wrap(`Tel : ${d.customer.phone}`, width));
+  if (d.customer?.address) out.push(...wrap(d.customer.address, width));
+  if (d.note) out.push(...wrap(d.note, width));
+  out.push(dash);
+  const children = new Map<string, ReceiptLine[]>();
+  for (const l of d.lines) if (l.parentId) children.set(l.parentId, [...(children.get(l.parentId) ?? []), l]);
+  for (const l of d.lines.filter((x) => !x.parentId)) {
+    out.push(...itemRow(l.qty, l.name, ticketMoney(l.lineTotal), width));
+    for (const c of children.get(l.id) ?? []) out.push(...wrap(`  ${c.kind === "menu_component" ? "-" : c.kind === "supplement" || c.lineTotal > 0 ? "+" : "-"} ${c.name}`, width));
+  }
+  out.push(dash);
+  const total = d.total + (d.roundingAdjustment ?? 0);
+  out.push(...row("TOTAL FCFA", ticketMoney(total), width));
+  out.push(d.paid ? centered("DEJA PAYEE", width) : centered("A PAYER AU LIVREUR", width));
+  out.push(dash);
+  out.push(...wrap(d.footer ?? "Merci de votre commande !", width).map((l) => centered(l, width)));
+  return out;
+}
+
 export interface RefundData {
   establishment: ReceiptData["establishment"];
   timeZone: string;
@@ -431,7 +467,7 @@ export function ticketBlocks(lines: readonly string[], style: "classic" | "brand
   for (const l of lines) {
     const isDash = /^-{8,}$/.test(l.trim());
     if (isDash) inHeader = false;
-    const isTotal = l.startsWith("TOTAL FCFA");
+    const isTotal = l.startsWith("TOTAL FCFA") || l.includes("A PAYER AU LIVREUR") || l.includes("DEJA PAYEE");
     if (style === "frame" && isTotal) filet();
     const weight = isTotal ? (style === "brand" ? "big" : "bold") : inHeader && l.trim() !== "" && !l.includes("DUPLICATA") ? "big" : "normal";
     out.push({ text: l, weight });
@@ -470,7 +506,7 @@ export function escposReceipt(lines: readonly string[], opts: EscPosOptions = {}
   for (const l of lines) {
     const isDash = /^-{8,}$/.test(l.trim());
     if (isDash) inHeader = false;
-    const isTotal = l.startsWith("TOTAL FCFA");
+    const isTotal = l.startsWith("TOTAL FCFA") || l.includes("A PAYER AU LIVREUR") || l.includes("DEJA PAYEE");
     if (style === "frame" && isTotal) filet();
     const emphasis = isTotal ? (style === "brand" ? big : bold) : inHeader && l.trim() !== "" && !l.includes("DUPLICATA") ? big : null;
     if (emphasis) parts.push(emphasis);
